@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shruti's Incident Drills</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an on-call console for interview practice, calm and exact
+   IDEA the incident console an engineer opens at 2 a.m.: ticket, graphs, logs, code, fix, postmortem
+   PICTURE the live incident itself: metric line in red, log tail, the guilty code; turns green when fixed
+   COLOUR white or near-black ground, ink, alert red #c1121f, resolved green #00a862, mint for passing
+   TYPE Space Grotesk 700 titles, Inter text, JetBrains Mono code and logs
+   LAYOUT question rail left, incident workspace right; below 900px the rail becomes a drawer */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0d10);--ink:light-dark(#0b0b10,#eceeed);--mute:light-dark(#596059,#9aa29e);--line:light-dark(#e2e6e4,#252b2f);--panel:light-dark(#f5f7f6,#13171b);--red:light-dark(#c1121f,#ff5c66);--rose:light-dark(#fdecee,#2b1316);--green:light-dark(#00a862,#2bd48a);--mint:light-dark(#e6f8ee,#0e2519);--codebg:light-dark(#fbfcfb,#0f1317);--k:light-dark(#7a1fa2,#d48cf7);--s:light-dark(#0a7a3d,#7ee2a8);--a:light-dark(#a24f00,#ffb86b);--n:light-dark(#0b5cad,#79b8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+html{scroll-padding-top:80px}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+code{font:0.9em "JetBrains Mono",monospace;background:var(--panel);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.app{display:grid;grid-template-columns:310px minmax(0,1fr);grid-template-rows:auto 1fr;align-items:start}
+.top{grid-column:1/-1;position:sticky;top:0;z-index:7;height:65px;display:flex;align-items:center;gap:14px;padding:10px max(2vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+.brand{font:700 18px/1 "Space Grotesk",sans-serif;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+.beacon{width:12px;height:12px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px color-mix(in srgb,var(--red) 22%,transparent)}
+.prog{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);white-space:nowrap}
+.bar{width:120px;height:8px;border-radius:4px;background:var(--panel);overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--green)}
+#menu{display:none;border:1px solid var(--line);background:var(--panel);border-radius:8px;min-height:44px;padding:0 14px;font-weight:600}
+.rail{border-right:1px solid var(--line);overflow:auto;overscroll-behavior:contain;background:var(--bg);display:flex;flex-direction:column;position:sticky;top:65px;height:calc(100svh - 65px)}
+.rail .tools{padding:14px 14px 8px;position:sticky;top:0;background:var(--bg);z-index:2;border-bottom:1px solid var(--line)}
+#q{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--codebg);font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 11px;font-size:13px;min-height:32px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grp{padding:12px 14px 2px;font-size:13px;font-weight:600;color:var(--mute)}
+.qi{display:grid;grid-template-columns:34px minmax(0,1fr) 12px;gap:8px;align-items:center;width:100%;text-align:left;border:0;background:transparent;padding:9px 14px;font-size:14px;line-height:1.35;min-height:44px}
+.qi:hover{background:var(--panel)}
+.qi[aria-current=true]{background:var(--mint)}
+.qi .no{font:600 13px "JetBrains Mono",monospace;color:var(--mute)}
+.qi.off{color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;border:2px solid var(--line)}
+.dot.s0{border-color:var(--red)}.dot.s1{border-color:var(--red);background:color-mix(in srgb,var(--red) 40%,transparent)}.dot.s2{border-color:var(--green);background:var(--green)}
+main{min-height:calc(100svh - 65px)}
+.wrap{max-width:1240px;padding:22px max(3vw,16px) 60px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:3px 9px;font-weight:600;font-size:13px;white-space:nowrap}
+.sev{background:var(--red);color:#fff}
+.st-open{background:var(--rose);color:var(--red)}.st-diag{background:var(--rose);color:var(--red)}.st-res{background:var(--mint);color:var(--green)}
+.mono{font-family:"JetBrains Mono",monospace}
+h1{font-size:clamp(26px,3.2vw,38px);line-height:1.08;margin:10px 0 6px;text-wrap:balance}
+.ask{color:var(--mute);max-width:72ch;margin:0}
+.steps{display:flex;gap:4px;margin:20px 0 18px;border-bottom:1px solid var(--line);overflow-x:auto}
+.steps button{border:0;background:transparent;padding:10px 14px;min-height:44px;font-weight:600;font-size:15px;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap}
+.steps button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+.steps button .ok{color:var(--green)}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.card>.hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel);border-radius:10px 10px 0 0;font-size:14px;font-weight:600}
+.card>.bd{padding:16px}
+.g2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
+.g2e{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:stretch}
+.stack{display:grid;gap:16px}
+.fields{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;font-size:14px;margin:0}
+.fields dt{color:var(--mute)}.fields dd{margin:0}
+.alert{display:flex;gap:12px;align-items:flex-start;padding:14px;border-radius:10px;background:var(--rose);color:var(--ink)}
+.alert b{color:var(--red)}
+.alert.okay{background:var(--mint)}.alert.okay b{color:var(--green)}
+.big{font:700 clamp(28px,4vw,40px)/1 "Space Grotesk",sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.fig{position:relative;height:250px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.term{background:#0d1117;color:#d5dbe0;border-radius:0 0 10px 10px;padding:12px 14px;font:12.5px/1.6 "JetBrains Mono",monospace}
+.term div{white-space:pre-wrap;overflow-wrap:anywhere;animation:in .25s both}
+.term .E{color:#ff7b83}.term .W{color:#f2cc60}.term .D{color:#8b98a5}
+@keyframes in{from{opacity:0;transform:translateY(3px)}}
+.tabs{display:flex;gap:2px;overflow-x:auto;background:var(--panel);border-bottom:1px solid var(--line);border-radius:10px 10px 0 0}
+.tabs button{border:0;background:transparent;padding:10px 14px;min-height:42px;font:500 13px "JetBrains Mono",monospace;color:var(--mute);white-space:nowrap;border-bottom:2px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);background:var(--codebg);border-bottom-color:var(--green)}
+.tabs .ro{font-family:Inter;font-size:12px;margin-left:6px;color:var(--mute)}
+.code,.ed>*{margin:0;padding:14px 14px 14px 58px;font:14px/1.6 "JetBrains Mono",monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;border:0}
+.code{background:var(--codebg);border-radius:0 0 10px 10px}
+.l{position:relative;min-height:1.6em}
+.l::before{content:attr(data-n);position:absolute;left:-50px;width:36px;text-align:right;color:var(--mute);opacity:.7}
+.l.hot{background:color-mix(in srgb,var(--red) 14%,transparent);box-shadow:-58px 0 0 color-mix(in srgb,var(--red) 14%,transparent),inset 3px 0 0 var(--red)}
+.k{color:var(--k)}.s{color:var(--s)}.c{color:var(--mute);font-style:italic}.a{color:var(--a)}.n,.t{color:var(--n)}
+.ed{display:grid;min-height:320px;background:var(--codebg)}
+.ed>*{grid-area:1/1;overflow:hidden}
+.ed textarea{background:transparent;color:transparent;caret-color:var(--ink);resize:none;overflow:hidden;outline:none;align-self:stretch;height:auto}
+.ed pre{pointer-events:none}
+.ed textarea::selection{background:color-mix(in srgb,var(--n) 30%,transparent);color:transparent}
+.ed:focus-within{box-shadow:inset 0 0 0 2px var(--green)}
+.tb{display:flex;flex-wrap:wrap;gap:8px;padding:10px;border-top:1px solid var(--line);align-items:center}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 14px;min-height:44px;font-weight:600;font-size:14px}
+.btn:hover{background:var(--panel)}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.go{background:var(--green);border-color:var(--green);color:#04140d}
+.tb .note{font-size:13px;color:var(--mute);margin-left:auto}
+.out{background:#0d1117;color:#d5dbe0;font:13px/1.6 "JetBrains Mono",monospace;padding:12px 14px;min-height:120px;border-radius:0 0 10px 10px}
+.out div{white-space:pre-wrap;overflow-wrap:anywhere}
+.out .p{color:#4ee39b}.out .f{color:#ff7b83}.out .h{color:#9fb0bf;padding-left:22px}
+.opts{display:grid;gap:10px;margin-top:12px}
+.opt{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:14px;min-height:44px;font-size:15px}
+.opt:hover{background:var(--panel)}
+.opt .lt{font:700 14px "JetBrains Mono",monospace;color:var(--mute)}
+.opt.right{border-color:var(--green);background:var(--mint)}
+.opt.wrong{border-color:var(--red);background:var(--rose)}
+.opt .why{grid-column:2;font-size:14px;color:var(--mute);margin-top:4px}
+.prose{max-width:74ch}
+.prose p{margin:0 0 12px}
+details{border-top:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+details p{margin:8px 0 0;color:var(--mute)}
+.next{display:flex;justify-content:flex-end;margin-top:16px;gap:8px;flex-wrap:wrap}
+.empty{max-width:640px}
+.sample{font-size:13px;color:var(--mute);margin-top:22px}
+.scrim{display:none}
+@media(max-width:1000px){.g2,.g2e{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}#menu{display:inline-flex;align-items:center}.rail{position:fixed;top:65px;left:0;bottom:0;height:auto;width:min(340px,88vw);z-index:6;transform:translateX(-102%);transition:transform .2s;border-right:1px solid var(--line)}.rail.open{transform:none}.scrim.on{display:block;position:fixed;inset:65px 0 0;background:rgba(0,0,0,.35);z-index:5}.bar{width:70px}}
+@media(max-width:600px){.code,.ed>*{font-size:16px;padding-left:50px}.l::before{left:-44px;width:32px}.prog span{display:none}.brand{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.term div{animation:none}.rail{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <button id="menu" aria-controls="rail" aria-expanded="false">Questions</button>
+    <div class="brand"><span class="beacon" aria-hidden="true"></span>Incident Drills</div>
+    <div class="prog"><span id="progt">0 of 15 resolved</span><div class="bar" aria-hidden="true"><i id="progb" style="width:0"></i></div></div>
+  </header>
+  <aside class="rail" id="rail" aria-label="Questions">
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search 110 questions" aria-label="Search questions">
+      <div class="chips" id="chips"></div>
+    </div>
+    <nav id="list"></nav>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main id="main"><div class="wrap"><p>Loading incidents…</p></div></main>
+</div>
+
+<!-- ================= CODE FILES (raw text) ================= -->
+<script type="text/plain" data-k="1.f0">
+@Service
+public class ParameterLookupService {
+
+    // Hot path: called ~1,200 times per second by the decision engine
+    private static final Map<String, List<ParameterValue>> CACHE = new HashMap<>();
+
+    private final ParameterRepository repository;
+
+    public ParameterLookupService(ParameterRepository repository) {
+        this.repository = repository;
+    }
+
+    public List<ParameterValue> lookup(String productCode, String region, LocalDate asOf) {
+        String key = productCode + ":" + region + ":" + asOf + ":" + RequestContext.currentRequestId();
+        return CACHE.computeIfAbsent(key,
+                k -> repository.findEffective(productCode, region, asOf));
+    }
+}
+</script>
+<script type="text/plain" data-k="1.s0">
+@Service
+public class ParameterLookupService {
+
+    // Bounded, time-limited cache shared by all requests
+    private final Cache<String, List<ParameterValue>> cache = Caffeine.newBuilder()
+            .maximumSize(10_000)
+            .expireAfterWrite(Duration.ofMinutes(15))
+            .recordStats()
+            .build();
+
+    private final ParameterRepository repository;
+
+    public ParameterLookupService(ParameterRepository repository) {
+        this.repository = repository;
+    }
+
+    public List<ParameterValue> lookup(String productCode, String region, LocalDate asOf) {
+        String key = productCode + ":" + region + ":" + asOf;   // business key only
+        return cache.get(key, k -> repository.findEffective(productCode, region, asOf));
+    }
+}
+</script>
+<script type="text/plain" data-k="2.f0">
+@Component
+public class RuleHitCounter {
+
+    // Updated by 64 Kafka consumer threads in parallel
+    private final Map<String, Integer> hitsByRule = new HashMap<>();
+
+    public void recordHit(String ruleId) {
+        Integer current = hitsByRule.get(ruleId);
+        if (current == null) {
+            hitsByRule.put(ruleId, 1);
+        } else {
+            hitsByRule.put(ruleId, current + 1);
+        }
+    }
+
+    public int hits(String ruleId) {
+        return hitsByRule.getOrDefault(ruleId, 0);
+    }
+}
+</script>
+<script type="text/plain" data-k="2.s0">
+@Component
+public class RuleHitCounter {
+
+    // Thread-safe map; LongAdder scales under heavy contention
+    private final ConcurrentMap<String, LongAdder> hitsByRule = new ConcurrentHashMap<>();
+
+    public void recordHit(String ruleId) {
+        hitsByRule.computeIfAbsent(ruleId, k -> new LongAdder()).increment();
+    }
+
+    public long hits(String ruleId) {
+        LongAdder adder = hitsByRule.get(ruleId);
+        return adder == null ? 0 : adder.sum();
+    }
+}
+</script>
+<script type="text/plain" data-k="8.f0">
+@Service
+public class QuoteAggregator {
+
+    private final CoverageClient coverageClient;
+    private final RiskScoreClient riskClient;
+    private final PricingClient pricingClient;
+
+    public QuoteAggregator(CoverageClient coverageClient, RiskScoreClient riskClient,
+                           PricingClient pricingClient) {
+        this.coverageClient = coverageClient;
+        this.riskClient = riskClient;
+        this.pricingClient = pricingClient;
+    }
+
+    public QuoteView buildQuote(String policyId) {
+        Coverage coverage = coverageClient.fetch(policyId);   // ~700 ms
+        RiskScore risk = riskClient.score(policyId);          // ~800 ms (added in release 4.12)
+        PriceBand price = pricingClient.band(policyId);       // ~900 ms
+        return QuoteView.of(coverage, risk, price);
+    }
+}
+</script>
+<script type="text/plain" data-k="8.s0">
+@Service
+public class QuoteAggregator {
+
+    private final CoverageClient coverageClient;
+    private final RiskScoreClient riskClient;
+    private final PricingClient pricingClient;
+    private final Executor quoteExecutor;   // bounded pool, not the common ForkJoinPool
+
+    public QuoteAggregator(CoverageClient coverageClient, RiskScoreClient riskClient,
+                           PricingClient pricingClient,
+                           @Qualifier("quoteExecutor") Executor quoteExecutor) {
+        this.coverageClient = coverageClient;
+        this.riskClient = riskClient;
+        this.pricingClient = pricingClient;
+        this.quoteExecutor = quoteExecutor;
+    }
+
+    public QuoteView buildQuote(String policyId) {
+        CompletableFuture<Coverage> coverage = CompletableFuture
+                .supplyAsync(() -> coverageClient.fetch(policyId), quoteExecutor)
+                .orTimeout(1500, TimeUnit.MILLISECONDS);
+        CompletableFuture<RiskScore> risk = CompletableFuture
+                .supplyAsync(() -> riskClient.score(policyId), quoteExecutor)
+                .orTimeout(1500, TimeUnit.MILLISECONDS)
+                .exceptionally(ex -> RiskScore.unavailable());   // degrade, don't fail
+        CompletableFuture<PriceBand> price = CompletableFuture
+                .supplyAsync(() -> pricingClient.band(policyId), quoteExecutor)
+                .orTimeout(1500, TimeUnit.MILLISECONDS);
+
+        CompletableFuture.allOf(coverage, risk, price).join();
+        return QuoteView.of(coverage.join(), risk.join(), price.join());
+    }
+}
+</script>
+<script type="text/plain" data-k="23.f0">
+@Service
+public class ParameterPublishService {
+
+    private final ParameterSetRepository repository;
+    private final AuditRepository auditRepository;
+    private final RuleValidator validator;
+
+    // constructor omitted
+
+    public void publishAll(List<Long> setIds) throws ValidationException {
+        for (Long id : setIds) {
+            publish(id);
+        }
+    }
+
+    @Transactional
+    private void publish(Long setId) throws ValidationException {
+        ParameterSet set = repository.findById(setId).orElseThrow();
+        set.setStatus(Status.PUBLISHED);
+        repository.save(set);
+        auditRepository.save(AuditEntry.published(set));
+        validator.validateRules(set);   // throws checked ValidationException
+    }
+}
+</script>
+<script type="text/plain" data-k="23.s0">
+@Service
+public class ParameterPublishService {
+
+    private final ParameterSetPublisher publisher;
+
+    // constructor omitted
+
+    public void publishAll(List<Long> setIds) throws ValidationException {
+        for (Long id : setIds) {
+            publisher.publish(id);          // goes through the Spring proxy
+        }
+    }
+}
+
+@Service
+class ParameterSetPublisher {
+
+    private final ParameterSetRepository repository;
+    private final AuditRepository auditRepository;
+    private final RuleValidator validator;
+
+    // constructor omitted
+
+    @Transactional(rollbackFor = ValidationException.class)
+    public void publish(Long setId) throws ValidationException {
+        ParameterSet set = repository.findById(setId).orElseThrow();
+        validator.validateRules(set);       // validate before changing state
+        set.setStatus(Status.PUBLISHED);    // dirty checking saves it on commit
+        auditRepository.save(AuditEntry.published(set));
+    }
+}
+</script>
+<script type="text/plain" data-k="24.f0">
+@Service
+public class EmployeeImportService {
+
+    private final CsvParser csvParser;
+    private final EmployeeValidator validator;
+    private final EmployeeRepository repository;
+    private final EmployeeMapper mapper;
+
+    // constructor omitted
+
+    @Transactional
+    public ImportResult importFile(MultipartFile file) throws IOException {
+        List<EmployeeRow> rows = csvParser.parseAll(file.getInputStream());   // 1.2M rows in memory
+        for (EmployeeRow row : rows) {
+            validator.validate(row);                  // throws on the first bad row
+            repository.save(mapper.toEntity(row));
+        }
+        return ImportResult.success(rows.size());
+    }
+}
+</script>
+<script type="text/plain" data-k="24.s0">
+@Service
+public class EmployeeImportService {
+
+    private static final int CHUNK_SIZE = 1_000;
+
+    private final CsvParser csvParser;
+    private final EmployeeValidator validator;
+    private final EmployeeRepository repository;
+    private final EmployeeMapper mapper;
+    private final TransactionTemplate transactionTemplate;
+
+    // constructor omitted
+
+    // No outer transaction: each chunk commits on its own
+    public ImportResult importFile(MultipartFile file) throws IOException {
+        List<RowError> errors = new ArrayList<>();
+        List<Employee> chunk = new ArrayList<>(CHUNK_SIZE);
+        int saved = 0;
+
+        try (Stream<EmployeeRow> rows = csvParser.stream(file.getInputStream())) {
+            Iterator<EmployeeRow> it = rows.iterator();
+            while (it.hasNext()) {
+                EmployeeRow row = it.next();
+                List<String> problems = validator.check(row);
+                if (!problems.isEmpty()) {
+                    errors.add(new RowError(row.lineNumber(), problems));
+                    continue;
+                }
+                chunk.add(mapper.toEntity(row));
+                if (chunk.size() == CHUNK_SIZE) {
+                    saved += flush(chunk);
+                }
+            }
+        }
+        saved += flush(chunk);
+        return ImportResult.partial(saved, errors);
+    }
+
+    private int flush(List<Employee> chunk) {
+        if (chunk.isEmpty()) return 0;
+        int n = chunk.size();
+        transactionTemplate.executeWithoutResult(s -> repository.saveAll(chunk));
+        chunk.clear();
+        return n;
+    }
+}
+</script>
+<script type="text/plain" data-k="39.f0">
+public interface DepartmentRepository extends JpaRepository<Department, Long> {
+
+    List<Department> findByRegion(String region);
+}
+</script>
+<script type="text/plain" data-k="39.f1">
+@Service
+@Transactional(readOnly = true)
+public class DepartmentService {
+
+    private final DepartmentRepository repository;
+
+    public DepartmentService(DepartmentRepository repository) {
+        this.repository = repository;
+    }
+
+    public List<DepartmentDto> headcountByRegion(String region) {
+        return repository.findByRegion(region).stream()
+                .map(d -> new DepartmentDto(d.getName(), d.getEmployees().size()))
+                .toList();
+    }
+}
+</script>
+<script type="text/plain" data-k="39.s0">
+public interface DepartmentRepository extends JpaRepository<Department, Long> {
+
+    // Load departments and their employees in one query
+    @EntityGraph(attributePaths = "employees")
+    List<Department> findByRegion(String region);
+
+    // Alternative: when only counts are needed, project in SQL
+    @Query("select new com.acme.hr.DepartmentDto(d.name, count(e)) " +
+           "from Department d left join d.employees e " +
+           "where d.region = :region group by d.name")
+    List<DepartmentDto> headcountByRegion(@Param("region") String region);
+}
+</script>
+<script type="text/plain" data-k="41.f0">
+@Entity
+@Table(name = "imported_claim")
+public class ImportedClaim {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private String policyNo;
+    private String claimRef;
+    private BigDecimal amount;
+
+    // getters and setters omitted
+}
+</script>
+<script type="text/plain" data-k="41.f1">
+spring:
+  datasource:
+    url: jdbc:postgresql://claims-db:5432/claims
+    hikari:
+      maximum-pool-size: 20
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+</script>
+<script type="text/plain" data-k="41.f2">
+@Service
+public class ClaimBulkWriter {
+
+    @PersistenceContext
+    private EntityManager em;
+
+    @Transactional
+    public void write(List<ImportedClaim> claims) {   // ~50,000 per call
+        for (ImportedClaim claim : claims) {
+            em.persist(claim);
+        }
+    }
+}
+</script>
+<script type="text/plain" data-k="41.s0">
+@Entity
+@Table(name = "imported_claim")
+public class ImportedClaim {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "claim_seq")
+    @SequenceGenerator(name = "claim_seq", sequenceName = "imported_claim_seq", allocationSize = 500)
+    private Long id;
+
+    private String policyNo;
+    private String claimRef;
+    private BigDecimal amount;
+
+    // getters and setters omitted
+}
+</script>
+<script type="text/plain" data-k="41.s1">
+spring:
+  datasource:
+    url: jdbc:postgresql://claims-db:5432/claims?reWriteBatchedInserts=true
+    hikari:
+      maximum-pool-size: 20
+  jpa:
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          batch_size: 500
+        order_inserts: true
+        order_updates: true
+</script>
+<script type="text/plain" data-k="41.s2">
+@Service
+public class ClaimBulkWriter {
+
+    private static final int BATCH = 500;   // same as hibernate.jdbc.batch_size
+
+    @PersistenceContext
+    private EntityManager em;
+
+    @Transactional
+    public void write(List<ImportedClaim> claims) {
+        for (int i = 0; i < claims.size(); i++) {
+            em.persist(claims.get(i));
+            if ((i + 1) % BATCH == 0) {
+                em.flush();   // send the JDBC batch
+                em.clear();   // detach entities so memory stays flat
+            }
+        }
+    }
+}
+</script>
+<script type="text/plain" data-k="42.f0">
+@Entity
+@Table(name = "parameter_value")
+public class ParameterValue {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE)
+    private Long id;
+
+    private String paramKey;
+    private String value;
+    private String updatedBy;
+    private Instant updatedAt;
+
+    // getters and setters omitted
+}
+</script>
+<script type="text/plain" data-k="42.f1">
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiError> notFound(ResourceNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiError.of("NOT_FOUND", ex.getMessage()));
+    }
+
+    // TODO: other handlers
+}
+</script>
+<script type="text/plain" data-k="42.s0">
+@Entity
+@Table(name = "parameter_value")
+public class ParameterValue {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.SEQUENCE)
+    private Long id;
+
+    @Version
+    private long version;   // Hibernate adds "and version = ?" to every update
+
+    private String paramKey;
+    private String value;
+    private String updatedBy;
+    private Instant updatedAt;
+
+    // getters and setters omitted
+}
+</script>
+<script type="text/plain" data-k="42.s1">
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiError> notFound(ResourceNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiError.of("NOT_FOUND", ex.getMessage()));
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiError> staleUpdate(ObjectOptimisticLockingFailureException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiError.of("STALE_UPDATE",
+                        "This parameter was changed by someone else. Reload to see the latest value."));
+    }
+}
+</script>
+<script type="text/plain" data-k="54.f0">
+-- V42__parameter_lookup_index.sql
+-- Flyway migration for ticket DB-311 (slow parameter lookup)
+-- Write the index the query in lookup.sql needs.
+
+</script>
+<script type="text/plain" data-k="54.f1">
+-- Called ~300 times/second by ParameterValueRepository.findActive
+SELECT pv.*
+FROM   parameter_value pv
+WHERE  pv.tenant_id = $1
+  AND  pv.status = 'ACTIVE'
+  AND  lower(pv.param_key) = lower($2)
+ORDER  BY pv.effective_from DESC
+LIMIT  20;
+</script>
+<script type="text/plain" data-k="54.s0">
+-- V42__parameter_lookup_index.sql
+-- Equality columns first, then the sort column; only ACTIVE rows (~6% of the table);
+-- built without blocking writes on an 18M-row table.
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_pv_tenant_key_active
+    ON parameter_value (tenant_id, lower(param_key), effective_from DESC)
+    WHERE status = 'ACTIVE';
+
+ANALYZE parameter_value;
+
+-- CONCURRENTLY can't run inside a transaction, so this migration is
+-- configured with executeInTransaction=false in Flyway.
+</script>
+<script type="text/plain" data-k="59.f0">
+-- V57__claim_import.sql
+CREATE TABLE claim_import (
+    id            BIGSERIAL PRIMARY KEY,
+    policy_no     VARCHAR(30)   NOT NULL,
+    claim_ref     VARCHAR(40)   NOT NULL,
+    amount        NUMERIC(14,2) NOT NULL,
+    imported_at   TIMESTAMPTZ   NOT NULL DEFAULT now()
+);
+
+-- insert used by the importer (one row per CSV line)
+INSERT INTO claim_import (policy_no, claim_ref, amount)
+VALUES (:policyNo, :claimRef, :amount);
+</script>
+<script type="text/plain" data-k="59.s0">
+-- V57__claim_import.sql
+CREATE TABLE claim_import (
+    id            BIGSERIAL PRIMARY KEY,
+    policy_no     VARCHAR(30)   NOT NULL,
+    claim_ref     VARCHAR(40)   NOT NULL,
+    amount        NUMERIC(14,2) NOT NULL,
+    imported_at   TIMESTAMPTZ   NOT NULL DEFAULT now(),
+    CONSTRAINT uq_claim_import_business_key UNIQUE (policy_no, claim_ref)
+);
+
+-- insert used by the importer: safe to re-run
+INSERT INTO claim_import (policy_no, claim_ref, amount)
+VALUES (:policyNo, :claimRef, :amount)
+ON CONFLICT (policy_no, claim_ref)
+DO UPDATE SET amount = EXCLUDED.amount,
+              imported_at = now()
+WHERE claim_import.amount IS DISTINCT FROM EXCLUDED.amount;
+</script>
+<script type="text/plain" data-k="73.f0">
+@Component({
+  selector: 'app-claims-grid',
+  template: `
+    <table class="grid">
+      <tr *ngFor="let claim of claims">
+        <td>{{ claim.claimRef }}</td>
+        <td>{{ claim.status }}</td>
+        <td>{{ formatAmount(claim) }}</td>
+        <td><app-risk-badge [score]="riskScore(claim)"></app-risk-badge></td>
+      </tr>
+    </table>
+  `
+})
+export class ClaimsGridComponent {
+  @Input() claims: Claim[] = [];   // ~5,000 rows from GET /api/claims
+
+  constructor(private currency: CurrencyPipe, private risk: RiskService) {}
+
+  formatAmount(c: Claim): string | null {
+    return this.currency.transform(c.amount, c.currency);
+  }
+
+  riskScore(c: Claim): number {
+    return this.risk.compute(c);     // ~0.3 ms each
+  }
+}
+</script>
+<script type="text/plain" data-k="73.s0">
+interface ClaimRow { id: string; claimRef: string; status: string; amount: string | null; risk: number; }
+
+@Component({
+  selector: 'app-claims-grid',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <cdk-virtual-scroll-viewport itemSize="40" class="grid-viewport">
+      <div class="row" *cdkVirtualFor="let row of rows; trackBy: trackById">
+        <span>{{ row.claimRef }}</span>
+        <span>{{ row.status }}</span>
+        <span>{{ row.amount }}</span>
+        <app-risk-badge [score]="row.risk"></app-risk-badge>
+      </div>
+    </cdk-virtual-scroll-viewport>
+  `
+})
+export class ClaimsGridComponent implements OnChanges {
+  @Input() claims: Claim[] = [];
+  rows: ClaimRow[] = [];
+
+  constructor(private currency: CurrencyPipe, private risk: RiskService) {}
+
+  // Compute once per new input, not on every change detection pass
+  ngOnChanges(): void {
+    this.rows = this.claims.map(c => ({
+      id: c.id,
+      claimRef: c.claimRef,
+      status: c.status,
+      amount: this.currency.transform(c.amount, c.currency),
+      risk: this.risk.compute(c),
+    }));
+  }
+
+  trackById = (_: number, row: ClaimRow) => row.id;
+}
+</script>
+<script type="text/plain" data-k="77.f0">
+@Component({
+  selector: 'app-policy-search',
+  template: `
+    <input [formControl]="searchControl" placeholder="Search policies" />
+    <app-policy-row *ngFor="let p of results" [policy]="p"></app-policy-row>
+  `
+})
+export class PolicySearchComponent implements OnInit {
+  searchControl = new FormControl('');
+  results: PolicySummary[] = [];
+
+  constructor(private api: PolicyApi) {}
+
+  ngOnInit(): void {
+    this.searchControl.valueChanges.subscribe(term => {
+      this.api.search(term ?? '').subscribe(res => this.results = res);
+    });
+  }
+}
+</script>
+<script type="text/plain" data-k="77.s0">
+@Component({
+  selector: 'app-policy-search',
+  template: `
+    <input [formControl]="searchControl" placeholder="Search policies" />
+    <app-policy-row *ngFor="let p of results$ | async" [policy]="p"></app-policy-row>
+  `
+})
+export class PolicySearchComponent {
+  private api = inject(PolicyApi);
+  searchControl = new FormControl('', { nonNullable: true });
+
+  results$: Observable<PolicySummary[]> = this.searchControl.valueChanges.pipe(
+    map(term => term.trim()),
+    debounceTime(300),                       // wait for the user to pause
+    distinctUntilChanged(),                  // skip identical terms
+    filter(term => term.length >= 3),        // no 1-2 letter searches
+    switchMap(term => this.api.search(term).pipe(
+      catchError(() => of([]))               // one failed call doesn't kill the stream
+    ))                                       // cancels the previous request
+  );
+}
+</script>
+<script type="text/plain" data-k="79.f0">
+@Component({
+  selector: 'app-exposure-dashboard',
+  templateUrl: './exposure-dashboard.component.html'
+})
+export class ExposureDashboardComponent implements OnInit {
+  latest?: ExposureSnapshot;
+  history: ExposureSnapshot[] = [];
+
+  constructor(
+    private api: ExposureApi,
+    private socket: ExposureSocket,
+    private router: Router,
+    private analytics: Analytics
+  ) {}
+
+  ngOnInit(): void {
+    interval(5000).subscribe(() => this.refresh());
+    this.socket.updates$.subscribe(s => {
+      this.latest = s;
+      this.history.push(s);
+    });
+    this.router.events.subscribe(e => this.analytics.track(e));
+  }
+
+  private refresh(): void {
+    this.api.summary().subscribe(s => this.latest = s);
+  }
+}
+</script>
+<script type="text/plain" data-k="79.s0">
+@Component({
+  selector: 'app-exposure-dashboard',
+  templateUrl: './exposure-dashboard.component.html'
+})
+export class ExposureDashboardComponent implements OnInit {
+  latest?: ExposureSnapshot;
+  history: ExposureSnapshot[] = [];
+
+  private destroyRef = inject(DestroyRef);
+
+  constructor(
+    private api: ExposureApi,
+    private socket: ExposureSocket,
+    private router: Router,
+    private analytics: Analytics
+  ) {}
+
+  ngOnInit(): void {
+    interval(5000).pipe(
+      switchMap(() => this.api.summary()),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(s => this.latest = s);
+
+    this.socket.updates$.pipe(
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(s => {
+      this.latest = s;
+      this.history = [...this.history, s].slice(-500);   // bounded
+    });
+
+    this.router.events.pipe(
+      filter(e => e instanceof NavigationEnd),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe(e => this.analytics.track(e));
+  }
+}
+</script>
+<script type="text/plain" data-k="90.f0">
+@Service
+public class ParameterSetService {
+
+    private final ParameterSetRepository repository;
+    private final KafkaTemplate<String, SetPublishedEvent> kafkaTemplate;
+
+    // constructor omitted
+
+    @Transactional
+    public void publishSet(Long setId) {
+        ParameterSet set = repository.findById(setId).orElseThrow();
+        set.markPublished();
+        repository.save(set);
+        kafkaTemplate.send("parameter-set-published", set.getId().toString(),
+                new SetPublishedEvent(set.getId(), set.getVersion()));
+    }
+}
+</script>
+<script type="text/plain" data-k="90.f1">
+@Component
+public class OutboxRelay {
+
+    // TODO: publish pending outbox rows to Kafka
+}
+</script>
+<script type="text/plain" data-k="90.f2">
+@Entity
+@Table(name = "outbox_event")
+public class OutboxEvent {
+
+    @Id
+    private UUID id;
+    private String aggregateId;
+    private String topic;
+    @JdbcTypeCode(SqlTypes.JSON)
+    private String payload;
+    private Instant createdAt;
+    private Instant sentAt;          // null until relayed
+
+    public static OutboxEvent of(String topic, String key, Object event) { /* serialises to JSON */ }
+    public void markSent() { this.sentAt = Instant.now(); }
+    // getters omitted
+}
+
+public interface OutboxRepository extends JpaRepository<OutboxEvent, UUID> {
+
+    @Query(value = "select * from outbox_event where sent_at is null " +
+                   "order by created_at limit :n for update skip locked", nativeQuery = true)
+    List<OutboxEvent> lockPending(@Param("n") int n);
+}
+</script>
+<script type="text/plain" data-k="90.s0">
+@Service
+public class ParameterSetService {
+
+    private final ParameterSetRepository repository;
+    private final OutboxRepository outboxRepository;
+
+    // constructor omitted
+
+    @Transactional
+    public void publishSet(Long setId) {
+        ParameterSet set = repository.findById(setId).orElseThrow();
+        set.markPublished();
+        // Same transaction as the business change: both commit or neither does
+        outboxRepository.save(OutboxEvent.of("parameter-set-published",
+                set.getId().toString(),
+                new SetPublishedEvent(set.getId(), set.getVersion())));
+    }
+}
+</script>
+<script type="text/plain" data-k="90.s1">
+@Component
+public class OutboxRelay {
+
+    private final OutboxRepository outboxRepository;
+    private final KafkaTemplate<String, String> kafkaTemplate;
+
+    // constructor omitted
+
+    @Scheduled(fixedDelay = 500)
+    @Transactional
+    public void relay() {
+        for (OutboxEvent e : outboxRepository.lockPending(100)) {
+            kafkaTemplate.send(e.getTopic(), e.getAggregateId(), e.getPayload()).join();   // wait for broker ack
+            e.markSent();
+        }
+    }
+}
+</script>
+<script type="text/plain" data-k="91.f0">
+@Component
+public class PremiumAdjustedListener {
+
+    private final InvoiceRepository invoiceRepository;
+    private final LedgerClient externalLedger;
+
+    // constructor omitted
+
+    @KafkaListener(topics = "premium-adjusted", groupId = "billing")
+    public void onAdjusted(PremiumAdjustedEvent event) {
+        Invoice invoice = invoiceRepository.findOpenByPolicy(event.policyNo());
+        invoice.addLine(event.delta(), event.reason());
+        invoiceRepository.save(invoice);
+        externalLedger.post(event.policyNo(), event.delta());   // 2-40 s under load
+    }
+}
+</script>
+<script type="text/plain" data-k="91.s0">
+@Component
+public class PremiumAdjustedListener {
+
+    private final InvoiceRepository invoiceRepository;
+    private final ProcessedEventRepository processedEvents;
+    private final LedgerOutbox ledgerOutbox;
+
+    // constructor omitted
+
+    // Spring Kafka commits the offset after this method returns,
+    // i.e. after the DB transaction has committed (auto-commit is off).
+    @KafkaListener(topics = "premium-adjusted", groupId = "billing")
+    @Transactional
+    public void onAdjusted(PremiumAdjustedEvent event) {
+        // Insert-first dedupe: unique key on event_id, a duplicate inserts 0 rows
+        if (processedEvents.insertIfAbsent(event.eventId(), "billing") == 0) {
+            return;   // already handled
+        }
+        Invoice invoice = invoiceRepository.findOpenByPolicy(event.policyNo());
+        invoice.addLine(event.delta(), event.reason());
+        // slow ledger call moved off the poll loop
+        ledgerOutbox.enqueue(event.policyNo(), event.delta(), event.eventId());
+    }
+}
+</script>
+
+<!-- ================= INCIDENT DATA ================= -->
+<script>
+window.DRILL = {
+doc: "https://claude.ai/artifact/UfoaEbVWsWpCgAa4dFig7x",
+topics: [["java","Core Java",1,20],["spring","Spring Boot",21,38],["hib","Hibernate / JPA",39,53],["pg","PostgreSQL",54,68],["ng","Angular",69,86],["ms","Microservices",87,102],["me","Resume",103,110]],
+titles: "OOM after days in production|Lost updates in a shared HashMap|Custom key not found in HashMap|Parallel processing of 10L records|ConcurrentModificationException in a loop|Deadlock between two threads|Thread-safe singleton config loader|Three sequential remote calls are slow|ArrayList vs LinkedList vs ArrayDeque|Sort by department, then salary desc|Average salary per department (streams)|Parallel stream made code slower|Exception handling across layers|File handle leak after bulk export|Designing an immutable shared object|volatile flag vs volatile counter|SOLID in Parameter Management|Design patterns you have used|High CPU and long GC pauses|Java 8 to 21 features you use|Request flow: controller to repository|Standardising API error responses|@Transactional not rolling back|Bulk import must keep valid rows|Two beans for one interface|Config across dev, QA and prod|Implementing JWT authentication|Permission-based endpoint access|Limiting damage from a stolen JWT|Endpoint returns 100,000 rows|Nested and cross-field validation|Unit testing a service with Mockito|Testing controllers with MockMvc|Scheduled job runs on every instance|Slow external call blocks threads|Uploading and processing a large CSV|Monitoring Spring Boot in production|CORS errors from the Angular app|51 queries for 50 departments (N+1)|LazyInitializationException in controller|saveAll() of 1M rows is slow|Concurrent edits overwrite each other|Audit history of entity changes|Choosing JPA relationship mappings|Cascades and orphan children|persist vs merge vs save, dirty checking|Read-only report uses too much memory|JPQL vs Criteria vs native vs Specs|Search API with 8 optional filters|When to use second-level cache|Mapping a JSONB column|Implementing soft deletes|Schema changes in production|Query went from 50 ms to 8 s|Which columns to index, column order|Index exists but planner ignores it|Index types beyond B-tree|Fastest way to load 1M+ rows|Re-run import creates duplicates|Second-highest salary per department|Delete duplicates, keep the oldest|Deadlock between two transactions|Isolation levels in PostgreSQL|OFFSET 500000 pagination is slow|Schema for configurable parameters|Database connections exhausted|200M-row time-series table|VACUUM and table bloat|Migrating Angular 11 to 16|Proving the 60% load-time gain|Incompatible third-party library|Signals: what and where|5,000-row grid makes the page laggy|OnPush: when the view won't update|Designing the 40+ component library|Custom dropdown with formControlName|Search fires an API call per keystroke|switchMap vs mergeMap vs concatMap|Memory grows the longer users stay|Page needs three APIs before render|JWT on every request, global 401s|Blocking unauthorised routes|Jasmine/Karma and the 80% bug drop|Testing a component with Observables|Sharing state between components|Reducing the initial bundle|Sync vs async service communication|Slow downstream causes a cascade|Consistency across three services|DB saved but Kafka event lost|Kafka consumer processes twice|Poison message blocks a partition|Events processed out of order|Consumer lag keeps growing|Gateway, routing and auth|Tracing a failure across services|Breaking a monolith apart|Shared database or not|Dockerizing: 3 hours to 30 minutes|1.2 GB Docker image builds slowly|Your Jenkins pipeline|Zero-downtime deployment|Designing the 1M-record bulk import|What Parameter Management is|Migrating without stopping business work|Mentoring 9 devs, 50+ reviews|A production bug fixed under pressure|Disagreeing with a senior in review|Why coverage rose only 5%|The gap since Jan 2025".split("|"),
+sims: {
+1: {svc:"parameter-service", env:"prod · ap-south-1", sev:"SEV-1", key:"PM-4790", rep:"PagerDuty", opened:"02:14 IST",
+ summary:"parameter-service pods crash with OutOfMemoryError every 3 days",
+ body:"<p>All three pods of <code>parameter-service</code> restarted between 02:14 and 02:20 with <code>OutOfMemoryError: Java heap space</code>. Decision latency spiked to 6.8 s during GC thrashing. The same thing happened on Saturday and Tuesday. Heap is 4 GB; ops wants to raise it to 8 GB.</p>",
+ alert:"Heap after GC above 95% for 10 minutes on parameter-service-7d9f",
+ ask:"Your service gets an OutOfMemoryError after running for a few days. How do you investigate?",
+ metric:{n:"Heap used after GC",u:"%",x0:"72 h ago",d:[38,41,43,46,48,51,53,56,58,61,63,66,68,71,73,76,79,82,85,88,91,94,97,99],at:20,ok:40},
+ logs:["02:14:07.311 WARN  [GC] Pause Full (G1 Compaction Pause) 3.9G->3.8G(4.0G) 4120.6ms","02:14:12.008 WARN  [http-nio-8080-exec-41] DecisionController - request took 6,840 ms (SLA 300 ms)","02:14:19.552 ERROR [http-nio-8080-exec-17] dispatcherServlet - Servlet.service() threw java.lang.OutOfMemoryError: Java heap space","02:14:19.553 INFO  [JVM] Dumping heap to /dumps/java_pid1.hprof ... created [4,213,882,110 bytes in 21.4 s]","02:31:44.000 INFO  [MAT] Leak suspect 1: one instance of java.util.HashMap occupies 3,412,551,920 bytes (84.7%)","02:31:44.001 INFO  [MAT] Path to GC root: ParameterLookupService.CACHE (static) -> HashMap$Node[] (2,914,330 entries)","02:31:44.002 INFO  [MAT] Sample keys: MOTOR:IN-KA:2026-12-01:9f1c…  MOTOR:IN-KA:2026-12-01:a03b…  MOTOR:IN-KA:2026-12-01:b77e…"],
+ files:[{p:"ParameterLookupService.java",lang:"java"}], hot:{0:[5,14,15]},
+ diag:{q:"What is the root cause?",c:1,o:[["The 4 GB heap is too small for production traffic; raise -Xmx to 8 GB","Raising the heap only delays the crash. Heap after GC climbs steadily, which is a leak, not a sizing problem."],["A static cache never evicts, and the request ID in its key makes every entry unique","Right. MAT shows 2.9M entries under one static HashMap, and the sample keys differ only by request ID."],["G1 is the wrong collector; switch to ZGC","ZGC shortens pauses but can't free memory that is still reachable from a static field."],["The repository leaks JDBC connections","A connection leak exhausts the pool (timeouts), not the heap. MAT points at the HashMap."]]},
+ checks:[{n:"Cache key uses only business fields",not:[/currentRequestId/],h:"A per-request ID makes every key unique, so nothing is reused and nothing is evicted."},{n:"Cache is bounded",must:[/maximumSize\s*\(|@Cacheable|expireAfter/],h:"Use Caffeine with maximumSize and expireAfterWrite, or Spring @Cacheable backed by a bounded cache."},{n:"No unbounded map as a cache",not:[/=\s*new\s+(HashMap|ConcurrentHashMap)\s*<>\s*\(\s*\)\s*;/],h:"A plain map never evicts; replace it with a bounded cache."}],
+ ans:"<p>I treat it as a leak first: heap after GC rising steadily over days is the signature. I enable <code>-XX:+HeapDumpOnOutOfMemoryError</code>, open the dump in Eclipse MAT and follow the dominator tree to the biggest retained object. Here it was a static HashMap whose keys included a per-request ID, so it grew forever.</p><p>The fix is a bounded cache (Caffeine with <code>maximumSize</code> and <code>expireAfterWrite</code>, or <code>@Cacheable</code>) keyed only by business fields. Then I confirm in Grafana that heap after GC flattens, and add cache hit-rate metrics.</p>",
+ fu:[["How would you size maximumSize?","From the number of distinct product, region and date combinations actually queried, times memory per entry. Then watch hit rate and eviction count."],["What else commonly leaks in Java apps?","ThreadLocals in pooled threads, unclosed streams, listeners never unregistered, unbounded queues, and classloader leaks on redeploy."]],
+ say:"Lookups like this sit on the hot path of every decision in Parameter Management, so mention cache hit-rate dashboards next to heap graphs."},
+2: {svc:"decision-metrics", env:"prod · ap-south-1", sev:"SEV-2", key:"PM-4812", rep:"Finance reconciliation", opened:"00:05 IST",
+ summary:"Rule hit counts drift 1.9% below the audit table",
+ body:"<p>The nightly reconciliation compares in-memory rule hit counters with the audit table. Since traffic doubled last week, 37 rules are out of tolerance and the billing export is blocked. Replaying the same events on one thread gives exact counts.</p>",
+ alert:"Reconciliation failed: 37 rules drift more than 0.05%",
+ ask:"Two threads update a shared HashMap and you sometimes see lost updates. What do you do?",
+ metric:{n:"Counter drift vs audit",u:"%",x0:"7 days ago",d:[0.1,0.1,0.2,0.2,0.4,0.6,0.9,1.1,1.4,1.6,1.9,1.8,1.7,1.9,2.1,1.9,1.6,1.2,1.4,1.7,1.9,1.88,1.9,1.88],at:5,ok:0},
+ logs:["00:05:00.002 INFO  [recon-job] RuleHitReconciliation - window 23:00-00:00 started","00:05:41.880 WARN  [recon-job] RuleHitReconciliation - rule R-2207 counter=981,203 audit=1,000,000 drift=-1.88%","00:05:41.881 WARN  [recon-job] RuleHitReconciliation - rule R-0419 counter=402,977 audit=410,112 drift=-1.74%","00:05:42.010 ERROR [recon-job] RuleHitReconciliation - 37 rules out of tolerance (0.05%). Billing export blocked.","00:05:42.011 INFO  [recon-job] Single-threaded replay of the same events: drift 0.00%"],
+ files:[{p:"RuleHitCounter.java",lang:"java"}], hot:{0:[5,8,9,10,12]},
+ diag:{q:"Why are counts lost?",c:1,o:[["Kafka is delivering fewer messages than the audit table","Single-threaded replay of the same events matches exactly, so delivery is fine."],["Concurrent get-then-put on a HashMap loses increments when two threads race","Right. Two threads read 41 and both write 42; one increment disappears. Drift only under concurrency confirms it."],["Integer overflow after 2^31 hits","Counts are about 1M, far from overflow, and overflow would go negative, not drift by 2%."],["The reconciliation job double-counts the audit table","Then single-threaded replay would also differ."]]},
+ checks:[{n:"Map is thread-safe",must:[/new\s+ConcurrentHashMap/],h:"HashMap isn't safe for concurrent writers. Use ConcurrentHashMap."},{n:"Increment is atomic",must:[/\.(merge|compute|computeIfAbsent)\s*\(|LongAdder|AtomicInteger|AtomicLong/],h:"get-then-put is two steps. Use merge(ruleId, 1, Integer::sum) or computeIfAbsent(..., k -> new LongAdder()).increment()."},{n:"No separate get-then-put",not:[/hitsByRule\.put\s*\(/],h:"Remove the separate get and put calls; one atomic call replaces them."}],
+ ans:"<p>HashMap isn't thread-safe, and <code>get</code> then <code>put</code> is a check-then-act race even on a safe map. With 64 consumer threads, two threads read 41 and both write 42, so updates are lost.</p><p>I switch to <code>ConcurrentHashMap</code> and update atomically: <code>merge(ruleId, 1, Integer::sum)</code>, or <code>computeIfAbsent(ruleId, k -> new LongAdder()).increment()</code> for very hot counters. Then I add a concurrency test that fires a million increments from many threads and asserts the exact total.</p>",
+ fu:[["Why LongAdder over AtomicLong?","Under heavy contention LongAdder spreads updates across cells and sums on read, so writers don't all fight over one CAS."],["Is Collections.synchronizedMap enough?","Only if the whole get-and-put sits in one synchronized block, and it locks the entire map, so it scales worse."]],
+ say:"Counts like these feed billing on the decision platform, so stress that 2% drift is a money problem, not a statistics problem."},
+8: {svc:"quote-api", env:"prod · ap-south-1", sev:"SEV-2", key:"QT-2031", rep:"SLO monitor", opened:"11:02 IST",
+ summary:"Quote API p95 jumped from 0.9 s to 2.4 s after release 4.12",
+ body:"<p>Release 4.12 added a call to the new risk-score service when building a quote. Since then p95 latency is 2.4 s against a 1 s SLO, and Tomcat threads are close to exhausted at peak. No downstream service reports a regression.</p>",
+ alert:"quote.build p95 2,417 ms (SLO 1,000 ms) for 30 minutes",
+ ask:"A method calls three independent remote services one after another and is slow. How do you speed it up?",
+ metric:{n:"quote.build p95",u:"ms",x0:"24 h ago",d:[880,910,900,920,890,2350,2400,2380,2420,2410,2460,2390,2440,2400,2420,2470,2410,2380,2400,2450,2430,2410,2440,2420],at:5,ok:930},
+ logs:["11:02:13.114 INFO  [http-nio-8080-exec-9] trace=7f3a span=quote.build start policy=MOT-88213","11:02:13.820 INFO  [http-nio-8080-exec-9] trace=7f3a span=coverage.fetch 706 ms","11:02:14.633 INFO  [http-nio-8080-exec-9] trace=7f3a span=risk.score 813 ms","11:02:15.529 INFO  [http-nio-8080-exec-9] trace=7f3a span=pricing.band 896 ms","11:02:15.531 WARN  [http-nio-8080-exec-9] trace=7f3a span=quote.build 2,417 ms (SLO p95 1,000 ms)","11:02:15.600 WARN  [tomcat] thread pool busy: 186/200 threads active"],
+ files:[{p:"QuoteAggregator.java",lang:"java"}], hot:{0:[16,17,18]},
+ diag:{q:"Why is the quote slow?",c:1,o:[["One of the downstream services got slower in 4.12","Each span is within its usual range; none regressed on its own."],["Three independent calls run one after another, so latency is their sum","Right. 706 + 813 + 896 ≈ 2,417 ms. In parallel, latency becomes roughly the slowest call."],["Tomcat needs more threads","More threads lets more requests wait; each request still takes 2.4 s."],["Put a cache in front of all three clients","Risk scores change per request. A cache hides the design issue instead of fixing it."]]},
+ checks:[{n:"Calls run in parallel",min:[/supplyAsync/,3],h:"Start all three with CompletableFuture.supplyAsync(...) before waiting on any."},{n:"Uses a dedicated executor",must:[/,\s*\w*[Ee]xecutor\s*\)/],h:"Pass a bounded executor as the second argument. The common ForkJoinPool is shared app-wide and these calls block on I/O."},{n:"Every call has a timeout",min:[/orTimeout|completeOnTimeout/,3],h:"Add .orTimeout(1500, TimeUnit.MILLISECONDS) to each future."},{n:"Waits for all results",must:[/allOf|thenCombine/],h:"Combine with CompletableFuture.allOf(...) or thenCombine."}],
+ ans:"<p>The trace shows three independent calls running in series, so latency is the sum. I run them in parallel with <code>CompletableFuture.supplyAsync(..., executor)</code> on a dedicated, bounded pool (not the common ForkJoinPool, because these block on I/O), then combine with <code>allOf</code>.</p><p>Each call gets <code>orTimeout</code>, and non-critical ones get a fallback with <code>exceptionally</code>, so one slow service can't break the quote. Latency drops to roughly the slowest call, about 900 ms. On Java 21, virtual threads are another option.</p>",
+ fu:[["Why not parallelStream?","It runs on the common ForkJoinPool, shared by the whole app. Blocking I/O there starves other work."],["How big should the executor be?","Roughly requests per second × calls per request × call latency, with a bounded queue and a rejection policy. Then load-test it."]],
+ say:"Say you'd confirm the win in the same trace view: one quote.build span with three overlapping children."},
+23: {svc:"parameter-service", env:"prod · eu-west-1", sev:"SEV-1", key:"PM-4855", rep:"Rules engine alert", opened:"14:22 IST",
+ summary:"Parameter set published even though validation failed",
+ body:"<p>Set 8812 shows status PUBLISHED with an audit entry, but rule validation threw an exception for it. The decision engine loaded the broken set and declined 412 quotes in two minutes. The method is annotated <code>@Transactional</code>, so the team expected a rollback.</p>",
+ alert:"412 decisions fell back to DECLINE: unresolved parameter MAX_SUM_INSURED",
+ ask:"@Transactional on a method isn't rolling back. What could be wrong?",
+ metric:{n:"Invalid sets published (cumulative)",u:"",x0:"30 days ago",d:[0,0,0,1,1,2,2,3,5,5,6,8,9,11,12,14,15,17,18,20,21,23,24,26],at:3,ok:null},
+ logs:["14:20:03.412 INFO  [publish-worker-2] ParameterPublishService - publishing 3 sets [8810, 8811, 8812]","14:20:03.590 INFO  [publish-worker-2] ParameterPublishService - set 8812 status=PUBLISHED, audit=AUD-55104","14:20:03.602 ERROR [publish-worker-2] RuleValidator - ValidationException: rule R-114 references unknown parameter MAX_SUM_INSURED","14:20:03.603 WARN  [publish-worker-2] ParameterPublishService - publish failed for set 8812","14:22:47.118 ERROR [decision-engine] RuleEvaluator - set 8812 v7: cannot resolve MAX_SUM_INSURED, falling back to DECLINE (412 decisions)"],
+ files:[{p:"ParameterPublishService.java",lang:"java"}], hot:{0:[12,16,17,22]},
+ diag:{q:"Why wasn't the change rolled back?",c:1,o:[["PostgreSQL doesn't support transactions on this table","PostgreSQL is fully transactional. The problem is how Spring applies the annotation."],["The annotation never applies: the method is private and called from inside the same class, and the exception is checked","Right. Private methods and self-invocation bypass Spring's proxy, and even with a proxy a checked exception doesn't roll back by default."],["The audit insert auto-commits on its own","Each repository call auto-commits only because no surrounding transaction exists. That's the symptom, not the cause."],["Hibernate flushes too early","Flush order doesn't matter if the transaction rolls back. Here there is no transaction at all."]]},
+ checks:[{n:"@Transactional method is public",not:[/@Transactional[^\n]*\n\s*private/],h:"Spring's proxy only intercepts public methods called from outside the bean."},{n:"Checked exception triggers rollback",must:[/rollbackFor\s*=\s*\{?\s*(Exception|ValidationException)\.class/],h:"By default Spring rolls back only on unchecked exceptions. Add rollbackFor = ValidationException.class."},{n:"No self-invocation",must:[/\w+\.publish\s*\(\s*id\s*\)|@Transactional[^\n]*\n\s*public\s+void\s+publishAll/],h:"Calling publish(id) inside the same class bypasses the proxy. Call it through another bean, or make publishAll the transactional entry point."}],
+ ans:"<p>Three things stop the rollback. Spring applies <code>@Transactional</code> through a proxy, so a <strong>private</strong> method and a call from <strong>inside the same class</strong> are never intercepted, and each repository call auto-commits on its own. Even with a proxy, the default rolls back only on unchecked exceptions, and <code>ValidationException</code> is checked.</p><p>I move the transactional method to a separate bean, make it public, add <code>rollbackFor = ValidationException.class</code>, and validate before changing state. A test asserts that a failing set stays in DRAFT with no audit row.</p>",
+ fu:[["Other ways to fix self-invocation?","Inject the bean into itself lazily, use TransactionTemplate, or AopContext.currentProxy(). A separate bean is the cleanest."],["Should publishAll be one transaction?","Depends on the rule: all-or-nothing means one transaction; independent sets mean one per set, like here."]],
+ say:"Publishing parameter sets is the Parameter Management flow. Explain what a half-published set would do to live decisions."},
+24: {svc:"hr-import-service", env:"prod · ap-south-1", sev:"SEV-2", key:"HR-1407", rep:"Client success", opened:"10:01 IST",
+ summary:"Quarterly employee import fails after 48 minutes and saves nothing",
+ body:"<p>The client uploaded <code>employees_q4.csv</code> (1.2M rows). The job ran for 48 minutes, failed on one bad date at row 913,402, and rolled back every row. While it ran, other writes to the employee table were blocked. The client wants valid rows saved and a list of the bad ones.</p>",
+ alert:"Transaction open for 48 min on hr-db; 14 sessions waiting on locks",
+ ask:"A bulk import must save valid rows even if some rows fail. How do you handle transactions?",
+ metric:{n:"Oldest open transaction",u:"min",x0:"09:10",d:[0,2,5,8,11,14,17,20,23,26,29,32,35,38,41,44,47,48,0,0,0,0,0,0],at:4,ok:0.3},
+ logs:["09:12:00.201 INFO  [import-77] EmployeeImportService - employees_q4.csv accepted (1,204,551 rows, 212 MB)","09:31:44.090 WARN  [HikariPool-1 housekeeper] connection held 1,184 s by import-77 (leak threshold 300 s)","09:58:12.403 WARN  [pg] process 4412 still waiting for ShareLock on transaction 9812201 after 1000.1 ms","10:00:37.511 ERROR [import-77] EmployeeValidator - row 913,402: invalid joining_date '31/02/2024'","10:00:37.512 ERROR [import-77] TransactionInterceptor - rolling back import-77: 913,401 valid rows discarded","10:00:37.990 INFO  [import-77] ImportResult - status=FAILED saved=0 duration=48m37s"],
+ files:[{p:"EmployeeImportService.java",lang:"java"}], hot:{0:[10,12,14]},
+ diag:{q:"What's the core design problem?",c:1,o:[["The CSV is corrupt; ask the client to resend it","One bad date in 1.2M rows is normal for real data. The job must tolerate it."],["One transaction wraps the whole file, so one bad row rolls back everything and locks are held for 48 minutes","Right. Chunked commits and an error report keep the 913k good rows and keep each lock short."],["Hibernate batch inserts are disabled","That makes it slower, but doesn't explain losing every row."],["The heap is too small for a 212 MB file","Loading all rows is wasteful, but the job failed on validation, not memory."]]},
+ checks:[{n:"No single transaction around the whole file",not:[/@Transactional[^\n]*\n\s*public\s+ImportResult\s+importFile/],h:"One transaction for 1.2M rows holds locks for the whole run and loses everything on one bad row."},{n:"Rows are streamed, not loaded at once",not:[/parseAll\s*\(/],h:"Stream rows (Stream, Iterator or a reader) instead of building a 1.2M-element list."},{n:"Work commits in chunks",must:[/TransactionTemplate|transactionTemplate|REQUIRES_NEW/,/CHUNK|BATCH|chunk|batch/],h:"Commit every ~1,000 rows with TransactionTemplate, or a REQUIRES_NEW method on another bean."},{n:"Bad rows are collected, not thrown",must:[/(errors?|rejected|failures?)\.add\s*\(/],h:"Record row number and reason in an error list and keep going."}],
+ ans:"<p>I'd never wrap a million-row import in one transaction. I stream the file, validate each row, and collect bad rows with line number and reason instead of throwing. Valid rows go into chunks of about 1,000, each committed in its own transaction through <code>TransactionTemplate</code> or a <code>REQUIRES_NEW</code> method on another bean.</p><p>The job returns a partial result with an error report, so users fix only the bad rows. Locks stay short, memory stays flat, and a crash can resume from the last committed chunk.</p>",
+ fu:[["What if the business needs all-or-nothing?","Load into a staging table in chunks, validate there, then move to the real table in one short INSERT ... SELECT."],["How does the UI show progress?","Keep status and counts in an import_job table, return 202 with the job ID, and let Angular poll or listen to server-sent events."]],
+ say:"This is your 1M+ record bulk import. Describe your real chunk size and error-file format."},
+39: {svc:"hr-api", env:"prod · ap-south-1", sev:"SEV-3", key:"HR-1388", rep:"Frontend team", opened:"16:40 IST",
+ summary:"Regional headcount screen takes 1.2 s and fires 51 SQL queries",
+ body:"<p>The regional headcount page loads slowly for regions with many departments. SQL logging shows the same employee query repeated once per department. The team suggests changing the mapping to EAGER.</p>",
+ alert:"GET /api/regions/{region}/headcount p95 1,240 ms",
+ ask:"Fetching 50 departments fires 51 SQL queries. What's happening and how do you fix it?",
+ metric:{n:"SQL statements per request",u:"",x0:"24 h ago",d:[3,3,3,3,4,51,51,52,51,51,51,51,52,51,51,51,51,52,51,51,51,51,51,51],at:5,ok:1},
+ logs:["16:40:11.020 DEBUG [org.hibernate.SQL] select d1_0.id,d1_0.name,d1_0.region from department d1_0 where d1_0.region=?","16:40:11.031 DEBUG [org.hibernate.SQL] select e1_0.department_id,e1_0.id,e1_0.name from employee e1_0 where e1_0.department_id=?","16:40:11.038 DEBUG [org.hibernate.SQL] select e1_0.department_id,e1_0.id,e1_0.name from employee e1_0 where e1_0.department_id=?","16:40:11.044 DEBUG [org.hibernate.SQL] … same statement 48 more times","16:40:11.402 INFO  [StatisticalLoggingSessionEventListener] 51 JDBC statements, 381 ms preparing/executing","16:40:11.403 WARN  [http-nio-8080-exec-4] GET /api/regions/SOUTH/headcount 1,240 ms"],
+ files:[{p:"DepartmentRepository.java",lang:"java"},{p:"DepartmentService.java",lang:"java",ro:1}], hot:{0:[3],1:[13]},
+ diag:{q:"Why 51 queries?",c:1,o:[["employee.department_id has no index","An index makes each query faster, but there are still 51 round trips."],["N+1: one query loads departments, then each lazy employees collection loads separately","Right. The logs show the same select repeated once per department."],["Read-only transactions stop Hibernate from batching","Read-only doesn't stop fetch joins or batch fetching."],["Derived queries are slow; rewrite as native SQL","Derived queries produce normal SQL. The problem is lazy loading inside the loop."]]},
+ checks:[{n:"Employees load with the departments",must:[/@EntityGraph\s*\(|join\s+fetch|count\s*\(\s*e\s*\)/i],h:"Add @EntityGraph(attributePaths = \"employees\") or a JPQL join fetch, or project counts directly."},{n:"Mapping not switched to EAGER",not:[/FetchType\.EAGER/],h:"EAGER fixes this screen and slows every other query that loads Department."}],
+ ans:"<p>This is the N+1 problem: one query for 50 departments, then a lazy load of <code>employees</code> per department. I confirm it with SQL logging or Hibernate statistics.</p><p>I fix it at the query with <code>@EntityGraph(attributePaths = \"employees\")</code> or a JPQL <code>join fetch</code>, or set <code>hibernate.default_batch_fetch_size</code> to load collections in batches. If the screen only needs counts, a DTO projection with <code>count(e)</code> and <code>group by</code> is best. I don't switch the mapping to EAGER, since that slows every other query. A test can assert the statement count so it doesn't come back.</p>",
+ fu:[["Join fetch with pagination: any problem?","Fetching a collection with Pageable makes Hibernate paginate in memory (warning HHH90003004). Page the parent IDs first, then fetch."],["What does @BatchSize do?","It loads lazy collections for up to N parents in one IN query, turning N+1 into about N/size + 1."]],
+ say:"Mention that you check the generated SQL for every new endpoint, not only when something is slow."},
+41: {svc:"claims-loader", env:"prod · batch", sev:"SEV-2", key:"CL-0912", rep:"Batch operations", opened:"03:41 IST",
+ summary:"Nightly claims load runs at 420 rows/s and misses the batch window",
+ body:"<p>The nightly job loads about 1M claims through JPA. It used to finish in 40 minutes; with volume growth it now runs past the 04:00 window, delaying morning reports. GC pauses are also rising during the load.</p>",
+ alert:"claims-loader ETA exceeds batch window by 41 min",
+ ask:"Saving 1M rows with saveAll() is very slow. How do you speed it up?",
+ metric:{n:"Insert throughput",u:"rows/s",x0:"03:00",d:[420,410,430,415,425,418,422,430,412,420,425,419,421,428,417,423,420,426,418,421,424,419,422,420],at:0,ok:21000},
+ logs:["03:00:00.114 INFO  [claims-loader] ClaimBulkWriter - nightly load started: 1,040,000 claims","03:00:00.990 DEBUG [org.hibernate.SQL] insert into imported_claim (amount,claim_ref,policy_no) values (?,?,?) returning id","03:00:00.992 DEBUG [org.hibernate.SQL] insert into imported_claim (amount,claim_ref,policy_no) values (?,?,?) returning id","03:12:44.310 INFO  [StatisticalLoggingSessionEventListener] 50,000 JDBC statements, 0 JDBC batches","03:41:27.008 WARN  [claims-loader] ClaimBulkWriter - 420 rows/s; ETA 41 min past the 04:00 window","03:41:30.552 WARN  [GC] Pause Young (Normal) 2.1G->1.9G 640 ms (persistence context holds 50,000 entities)"],
+ files:[{p:"ImportedClaim.java",lang:"java"},{p:"application.yml",lang:"yaml"},{p:"ClaimBulkWriter.java",lang:"java"}], hot:{0:[6],2:[9,10]},
+ diag:{q:"What's limiting throughput?",c:1,o:[["PostgreSQL is under-provisioned","Postgres handles tens of thousands of rows per second. Here each row is its own round trip."],["Hibernate isn't batching: IDENTITY IDs disable it, batch_size isn't set, and the persistence context is never cleared","Right. Statistics show 50,000 statements and 0 batches, plus GC pressure from 50k managed entities."],["The connection pool is too small","The loader uses one connection. More connections won't batch the statements."],["DEBUG SQL logging is the bottleneck","It adds overhead, but 0 JDBC batches is the real cause."]]},
+ checks:[{f:0,n:"IDs don't block batching",not:[/GenerationType\.IDENTITY/],must:[/GenerationType\.SEQUENCE/],h:"IDENTITY needs the generated key after each insert, so Hibernate disables insert batching. Use a sequence with allocationSize."},{f:1,n:"JDBC batching is on",must:[/batch_size:\s*\d{2,}/],h:"Under spring.jpa.properties.hibernate add jdbc: then batch_size: 500."},{f:1,n:"Inserts are ordered for batching",must:[/order_inserts:\s*true/],h:"Add order_inserts: true (and order_updates: true) next to jdbc."},{f:2,n:"Persistence context is flushed and cleared",must:[/em\.flush\s*\(\s*\)/,/em\.clear\s*\(\s*\)/],h:"Every batch_size rows call em.flush() then em.clear(), or memory grows with every managed entity."}],
+ ans:"<p>Hibernate statistics show 0 JDBC batches, so every row is a round trip. Three changes: switch IDs from IDENTITY to a sequence with <code>allocationSize</code> (IDENTITY silently disables insert batching); set <code>hibernate.jdbc.batch_size</code> with <code>order_inserts</code> and <code>order_updates</code>; and <code>flush()</code> plus <code>clear()</code> every batch so the persistence context stays small. On PostgreSQL, <code>reWriteBatchedInserts=true</code> on the JDBC URL helps more.</p><p>For a pure load with no entity logic I'd skip JPA and use <code>JdbcTemplate.batchUpdate</code> or PostgreSQL <code>COPY</code>, which is faster still.</p>",
+ fu:[["Why allocationSize 500?","Hibernate's pooled optimizer reserves 500 IDs per sequence call, so it hits the sequence once per batch instead of once per row."],["How do you verify the fix?","Hibernate statistics show JDBC batches, pg_stat_statements shows multi-row inserts, and the job's rows/s metric jumps."]],
+ say:"Relates to processing 1M+ records per batch. Quote your real throughput if you have it."},
+42: {svc:"parameter-service", env:"prod · eu-west-1", sev:"SEV-3", key:"PM-5120", rep:"Business user", opened:"10:20 IST",
+ summary:"\"My change to MAX_SUM_INSURED disappeared\"",
+ body:"<p>Two configuration users edited the same parameter within four seconds. Both saves returned 200 OK; only the second value survived. Nobody was warned. This is the third report this month.</p>",
+ alert:"Support ticket raised: lost configuration change",
+ ask:"Two users edit the same record at the same time and one overwrites the other. How do you prevent it?",
+ metric:{n:"Lost edits reported per day",u:"",x0:"24 days ago",d:[0,0,1,0,2,1,3,2,4,3,5,4,6,5,4,6,7,5,6,8,7,6,8,7],at:4,ok:0},
+ logs:["10:14:02.118 INFO  [http-nio-8080-exec-3] PUT /api/parameters/MAX_SUM_INSURED by anita.r value=5000000","10:14:05.904 INFO  [http-nio-8080-exec-7] PUT /api/parameters/MAX_SUM_INSURED by vikram.s value=7500000","10:14:05.931 DEBUG [org.hibernate.SQL] update parameter_value set param_key=?,updated_at=?,updated_by=?,value=? where id=?","10:20:41.300 WARN  [support] ticket PM-5120: \"My change to MAX_SUM_INSURED disappeared\" (anita.r)","10:20:41.301 INFO  [audit] both users loaded the 10:12 version; last write won silently"],
+ files:[{p:"ParameterValue.java",lang:"java"},{p:"ApiExceptionHandler.java",lang:"java"}], hot:{0:[3]},
+ diag:{q:"What's the underlying problem?",c:1,o:[["Users should refresh the page more often","You can't rely on users. The system must detect the conflict."],["There's no concurrency control, so the second save silently overwrites the first (a lost update)","Right. Both users edited the same loaded state, and the UPDATE has no version check."],["Every edit screen should use SELECT ... FOR UPDATE","Holding a DB lock through a user's think time blocks others for minutes. Optimistic locking fits UI edits."],["Hibernate dirty checking is broken","Dirty checking worked: it saved exactly what the second user sent."]]},
+ checks:[{f:0,n:"Entity has a version column",must:[/@Version/],h:"Add @Version private long version; Hibernate then adds \"and version = ?\" to updates."},{f:1,n:"Stale updates return 409 Conflict",must:[/OptimisticLock/,/CONFLICT|409/],h:"Handle ObjectOptimisticLockingFailureException and return HttpStatus.CONFLICT."}],
+ ans:"<p>It's a lost update: two users loaded the same row and the last save won silently. For UI editing I use optimistic locking: add a <code>@Version</code> column, send the version to the client in the DTO and back on save. Hibernate adds <code>where id = ? and version = ?</code>; if no row matches it throws <code>OptimisticLockException</code> (Spring wraps it as <code>ObjectOptimisticLockingFailureException</code>).</p><p>I map that to HTTP 409 in the global handler, and Angular shows \"changed by someone else, reload to see the latest\". Pessimistic locks are for short, high-contention server-side work only.</p>",
+ fu:[["Where does the version come from on a PUT?","The client sends back the version it loaded; the service sets it on the entity before saving, or compares explicitly."],["When would you use pessimistic locking?","Short server-side critical sections with heavy contention, such as allocating numbers or adjusting balances."]],
+ say:"Parameter screens are edited by several business users. Frame this as protecting configuration that drives live decisions."},
+54: {svc:"parameter-db", env:"prod · PostgreSQL 15", sev:"SEV-2", key:"DB-311", rep:"pg_stat_statements alert", opened:"09:40 IST",
+ summary:"Parameter lookup query slowed from 50 ms to 8 s over three weeks",
+ body:"<p>The active-parameter lookup is now the top query by total time (71% of DB time). Nothing in the code changed; the table grew from 4M to 18M rows. Below the query is the plan from <code>EXPLAIN (ANALYZE, BUFFERS)</code>.</p>",
+ alert:"findActive p95 7,950 ms; DB CPU 92%",
+ ask:"A query that used to take 50 ms now takes 8 seconds. How do you diagnose and fix it?",
+ metric:{n:"Lookup query p95",u:"ms",x0:"21 days ago",d:[48,52,50,49,55,60,80,140,310,620,1200,2400,3900,5200,6100,7000,7600,7900,8100,7800,8000,7900,8200,7950],at:9,ok:12},
+ logs:["EXPLAIN (ANALYZE, BUFFERS) … tenant_id = 'T-0042', param_key = 'max_sum_insured'","Limit  (cost=812233.10..812233.15 rows=20) (actual time=7911.204..7911.209 rows=20 loops=1)","  ->  Sort  (actual time=7911.201..7911.204 rows=20)  Sort Method: top-N heapsort  Memory: 31kB","        ->  Seq Scan on parameter_value pv  (cost=0.00..811950.40 rows=113) (actual time=0.044..7904.552 rows=9214 loops=1)","              Filter: ((tenant_id = 'T-0042') AND (status = 'ACTIVE') AND (lower(param_key) = 'max_sum_insured'))","              Rows Removed by Filter: 18,402,117","              Buffers: shared hit=12 read=624,210","Planning Time: 0.211 ms   Execution Time: 7911.402 ms","WARN  pg_stat_statements: this query is 71% of total DB time since 09:00"],
+ files:[{p:"V42__parameter_lookup_index.sql",lang:"sql"},{p:"lookup.sql",lang:"sql",ro:1}], hot:{1:[4,6,7]},
+ diag:{q:"What does the plan tell you?",c:1,o:[["Run VACUUM FULL to remove bloat","Bloat isn't the issue. The plan reads all 18M rows because no index fits the filter."],["No usable index: the filter wraps param_key in lower(), so the planner scans all 18M rows","Right. Rows Removed by Filter: 18,402,117. An expression index on (tenant_id, lower(param_key), effective_from DESC) fits both the filter and the sort."],["Add an index on param_key alone","A plain param_key index can't serve lower(param_key), and ignores tenant and sort order."],["Increase work_mem for the sort","The sort uses 31 kB. The time is all in the scan."]]},
+ checks:[{f:0,n:"An index is created",must:[/CREATE\s+(UNIQUE\s+)?INDEX/i],h:"Write a CREATE INDEX statement in the migration."},{f:0,n:"Index matches lower(param_key)",must:[/lower\s*\(\s*param_key\s*\)/i],h:"The query filters on lower(param_key), so index that expression, not the bare column."},{f:0,n:"Equality column comes first",must:[/\(\s*tenant_id\s*,/i],h:"Lead with tenant_id (equality), then lower(param_key), then effective_from DESC for the ORDER BY."},{f:0,n:"Built without blocking writes",must:[/CONCURRENTLY/i],h:"A plain CREATE INDEX blocks writes on an 18M-row table for minutes. Use CONCURRENTLY."}],
+ ans:"<p>I run <code>EXPLAIN (ANALYZE, BUFFERS)</code>: a Seq Scan removes 18.4M rows by filter, and the estimate (113 rows) is far from actual (9,214). The predicate wraps the column in <code>lower()</code>, so even an index on <code>param_key</code> can't be used. It slowed gradually because the table grew.</p><p>I add a composite expression index matching the query, equality columns first and the sort column last: <code>(tenant_id, lower(param_key), effective_from DESC)</code>, as a partial index on ACTIVE rows, created <code>CONCURRENTLY</code> in a Flyway migration so writes aren't blocked, then <code>ANALYZE</code>. I check the new plan shows an Index Scan with no sort and keep watching <code>pg_stat_statements</code>.</p>",
+ fu:[["Why include effective_from DESC?","The index returns rows already in ORDER BY order, so LIMIT 20 stops after 20 entries with no sort."],["Any downside to more indexes?","Every insert and update maintains them, they use disk and cache, and unused ones should be dropped (check pg_stat_user_indexes)."]],
+ say:"You designed and tuned schemas for these microservices. Have one real before-and-after query time ready."},
+59: {svc:"claims-import", env:"prod · PostgreSQL 15", sev:"SEV-1", key:"FIN-2207", rep:"Finance", opened:"09:05 IST",
+ summary:"Daily claims report shows double the ledger total",
+ body:"<p>Last night's import timed out at 29 minutes and was retried automatically. Both runs inserted the same 412,880 rows. The morning finance report showed ₹1,284.6 Cr in claims against a ledger of ₹642.3 Cr.</p>",
+ alert:"Claims total 2.00× ledger; finance report withheld",
+ ask:"Re-running an import creates duplicate rows. How do you make it idempotent?",
+ metric:{n:"Duplicate claim rows",u:"k",x0:"12 days ago",d:[0,0,0,0,0,0,0,0,0,0,0,412,412,412,412,412,412,412,412,412,412,412,412,412],at:11,ok:0},
+ logs:["18:02:10.004 INFO  [import-scheduler] ClaimImportJob - run #3381 started (claims_2026-12-02.csv, 412,880 rows)","18:31:10.010 WARN  [import-scheduler] ClaimImportJob - run #3381 exceeded 29 min timeout; marking FAILED","18:31:10.020 INFO  [import-scheduler] ClaimImportJob - auto-retry: run #3382 started (same file)","18:44:57.731 INFO  [import-scheduler] ClaimImportJob - run #3382 SUCCESS 412,880 rows","09:05:13.300 ERROR [finance-report] DailyClaimsReport - total ₹1,284.6 Cr vs ledger ₹642.3 Cr (2.00×)","09:05:13.301 INFO  [dba] GROUP BY policy_no, claim_ref HAVING count(*) > 1  →  412,880 duplicate keys"],
+ files:[{p:"V57__claim_import.sql",lang:"sql"}], hot:{0:[2,12,13]},
+ diag:{q:"Why did the retry duplicate data?",c:1,o:[["The retry should be disabled","Retries are essential for reliability. The insert must be safe to repeat instead."],["The insert isn't idempotent: there's no unique business key and a plain INSERT, so a retry inserts every row again","Right. Run #3381 actually committed before the timeout was flagged; #3382 added the same 412,880 rows."],["BIGSERIAL generated duplicate IDs","IDs are unique. The duplicates share policy_no and claim_ref, not id."],["The CSV contained every row twice","Each key appears twice only across the two runs."]]},
+ checks:[{n:"Business key is unique",must:[/UNIQUE\s*\(\s*policy_no\s*,\s*claim_ref\s*\)|UNIQUE\s+INDEX[^;]*\(\s*policy_no\s*,\s*claim_ref\s*\)/i],h:"Add CONSTRAINT ... UNIQUE (policy_no, claim_ref) to the table."},{n:"Insert is an upsert on that key",must:[/ON\s+CONFLICT\s*\(\s*policy_no\s*,\s*claim_ref\s*\)/i],h:"Use INSERT ... ON CONFLICT (policy_no, claim_ref)."},{n:"Conflict action is defined",must:[/DO\s+(UPDATE|NOTHING)/i],h:"Choose DO NOTHING (first import wins) or DO UPDATE SET amount = EXCLUDED.amount (corrections win)."}],
+ ans:"<p>Any job that can be retried must be idempotent. I add a unique constraint on the business key <code>(policy_no, claim_ref)</code> and change the insert to <code>INSERT ... ON CONFLICT (policy_no, claim_ref) DO UPDATE</code>, or <code>DO NOTHING</code> if re-imports should never change data. Re-running the same file is then harmless.</p><p>Before adding the constraint I clean existing duplicates, keeping one row per key with <code>ROW_NUMBER() OVER (PARTITION BY policy_no, claim_ref ORDER BY id)</code>. In the importer I also catch in-file duplicates with a set of keys and report them.</p>",
+ fu:[["How do you delete the existing duplicates safely?","In a transaction: DELETE FROM claim_import a USING claim_import b WHERE a.policy_no = b.policy_no AND a.claim_ref = b.claim_ref AND a.id > b.id; check the count, then add the constraint."],["DO NOTHING or DO UPDATE?","DO NOTHING if the first import is the truth; DO UPDATE if a corrected file should overwrite amounts."]],
+ say:"Your import has automated duplicate detection. Say whether it checked within the file, against the database, or both."},
+73: {svc:"claims-ui (Angular 16)", env:"prod", sev:"SEV-3", key:"UI-0741", rep:"Underwriting team", opened:"15:10 IST",
+ summary:"Claims grid freezes for ~2 s on every keystroke",
+ body:"<p>Since release 3.8 removed server-side paging, the claims screen loads all 5,000 open claims. Typing in the filter box or hovering rows freezes the page for up to two seconds, especially on older laptops.</p>",
+ alert:"Real-user monitoring: INP 1,910 ms on /claims (good is under 200 ms)",
+ ask:"A grid with 5,000 rows makes the page laggy. How do you fix it?",
+ metric:{n:"Interaction to Next Paint",u:"ms",x0:"14 days ago",d:[180,190,175,200,185,1840,1900,1820,1880,1950,1870,1910,1860,1890,1930,1880,1900,1870,1920,1890,1860,1900,1880,1910],at:5,ok:90},
+ logs:["Chrome Performance profile · /claims · 4× CPU throttle","WARN  Long task 1,842 ms  ClaimsGridComponent_Template → refreshView (5,000 rows)","WARN  riskScore() called 412,000 times in 30 s (every change detection × 5,000 rows)","WARN  DOM nodes: 41,206 · Layout 312 ms · Recalc style 188 ms","WARN  Typing in filter box: INP 1,910 ms","INFO  GET /api/claims returned in 240 ms (network is not the bottleneck)"],
+ files:[{p:"claims-grid.component.ts",lang:"ts"}], hot:{0:[5,8,9]},
+ diag:{q:"Where is the time going?",c:1,o:[["The API is slow; cache GET /api/claims","The API answers in 240 ms. The time goes into rendering."],["Default change detection re-runs template functions for 5,000 rows on every event, and every row is in the DOM","Right. 412,000 riskScore calls and 41k DOM nodes; every keystroke re-checks the whole grid."],["Angular 16 is slower than Angular 11","Newer Angular is faster. The template design is the problem."],["Render rows in batches with setTimeout","It spreads the work out, but every change detection pass still recomputes everything."]]},
+ checks:[{n:"OnPush change detection",must:[/ChangeDetectionStrategy\.OnPush/],h:"Add changeDetection: ChangeDetectionStrategy.OnPush to the component."},{n:"Rows are tracked by id",must:[/trackBy|track\s+\w+\.id/],h:"Add trackBy (or track row.id in @for) so Angular reuses DOM rows."},{n:"Only visible rows are rendered",must:[/cdk-virtual-scroll-viewport|cdkVirtualFor|paginator|pageSize/],h:"Use CDK virtual scrolling (cdk-virtual-scroll-viewport with *cdkVirtualFor) or server-side pagination."},{n:"No function calls in the template",not:[/\{\{\s*formatAmount\(|"riskScore\(/],h:"Template functions run for every row on every change detection. Precompute in ngOnChanges or use a pure pipe."}],
+ ans:"<p>I profile first: the long task is the grid template, with <code>riskScore()</code> called 412,000 times and 41k DOM nodes. Four fixes: <code>ChangeDetectionStrategy.OnPush</code> so the grid is checked only when its input changes; precompute display values once in <code>ngOnChanges</code> (or use pure pipes or <code>computed</code> signals) instead of calling functions in the template; <code>trackBy</code> by id so rows are reused; and CDK virtual scrolling or server-side pagination so only visible rows exist in the DOM.</p><p>Then I re-profile and check INP drops below 200 ms.</p>",
+ fu:[["Pure pipe vs method in the template?","A pure pipe re-runs only when its input reference changes; a method runs on every change detection cycle."],["How would signals help?","A computed() row model recalculates only when claims changes, and Angular updates only the views that read it."]],
+ say:"Your component library had grids and paginators. Say how you made OnPush and trackBy the default in them."},
+77: {svc:"policy-ui (Angular 16)", env:"prod", sev:"SEV-3", key:"UI-0766", rep:"API gateway alert", opened:"11:48 IST",
+ summary:"Policy search shows wrong results and trips the gateway rate limit",
+ body:"<p>Users typing in the policy search box sometimes see results for an older term. During peak hours the gateway returns 429 Too Many Requests for the search endpoint, and the search goes blank.</p>",
+ alert:"Gateway: tenant T-0042 exceeded 50 req/s on /api/policies",
+ ask:"A search box fires an API call on every keystroke. Fix it with RxJS.",
+ metric:{n:"Search API calls",u:"/min",x0:"24 h ago",d:[120,130,125,140,2900,3100,3300,3050,3200,3400,3150,3250,3300,3100,3350,3200,3280,3150,3300,3220,3260,3180,3240,3300],at:4,ok:260},
+ logs:["11:48:02.101 INFO  [gateway] GET /api/policies?q=m        200  410 ms","11:48:02.188 INFO  [gateway] GET /api/policies?q=mo       200  395 ms","11:48:02.260 INFO  [gateway] GET /api/policies?q=mot      200  388 ms","11:48:02.351 INFO  [gateway] GET /api/policies?q=moto     200 1210 ms (wildcard scan)","11:48:02.433 INFO  [gateway] GET /api/policies?q=motor    200  402 ms","11:48:03.561 WARN  [ui] results for 'moto' arrived after 'motor' and replaced them","11:48:09.904 WARN  [gateway] 429 Too Many Requests: tenant T-0042 over 50 req/s"],
+ files:[{p:"policy-search.component.ts",lang:"ts"}], hot:{0:[16,17]},
+ diag:{q:"What's wrong with the search?",c:1,o:[["Backend search is too slow; add an index","Faster responses still mean one call per keystroke, and they can still arrive out of order."],["Every keystroke sends a request and nothing cancels older ones, so responses arrive out of order and the gateway rate-limits","Right. 'moto' finished after 'motor' and overwrote it; the nested subscribe can't cancel anything."],["Replace the inner subscribe with mergeMap","mergeMap runs every request in parallel and still lets stale results win."],["Add a Search button and drop live search","It works but removes a feature users expect. RxJS operators fix it properly."]]},
+ checks:[{n:"Input is debounced",must:[/debounceTime\s*\(\s*\d+/],h:"Add debounceTime(300) so a request only goes out when the user pauses."},{n:"Duplicate terms are skipped",must:[/distinctUntilChanged/],h:"Add distinctUntilChanged() after the debounce."},{n:"Stale requests are cancelled",must:[/switchMap/],h:"switchMap unsubscribes from the previous search when a new term arrives, so old responses can't overwrite new ones."},{n:"No nested subscribe",not:[/\.subscribe\([\s\S]*\.subscribe\(/],h:"Nested subscribes can't be cancelled and leak. Flatten with an operator and use the async pipe."}],
+ ans:"<p>Two bugs: a request per keystroke, and a nested subscribe that never cancels, so a slow older response ('moto') overwrote a newer one ('motor'). I build one pipeline on <code>valueChanges</code>: <code>debounceTime(300)</code>, <code>distinctUntilChanged()</code>, a <code>filter</code> for minimum length, then <code>switchMap</code> to the API call, which cancels the previous request when a new term arrives. <code>catchError</code> inside the switchMap keeps the stream alive after one failure.</p><p>The template binds with the <code>async</code> pipe, so subscribing and cleanup are automatic.</p>",
+ fu:[["Why catchError inside switchMap and not outside?","Outside, one error completes the whole valueChanges stream and search stops working."],["How would you show a loading spinner?","Set a loading flag in tap before the call and clear it with finalize, or model the state as { loading, results } objects."]],
+ say:"RxJS is on your resume. Mention which operators you leaned on in the migrated apps."},
+79: {svc:"underwriting-ui (Angular 16)", env:"prod", sev:"SEV-2", key:"UI-0802", rep:"Underwriting team", opened:"16:30 IST",
+ summary:"Browser tab crashes after a few hours of use",
+ body:"<p>Underwriters keep the app open all day and switch between the exposure dashboard and claims many times. After about six hours the Chrome tab crashes with an out-of-memory error, and the network panel shows summary calls multiplying.</p>",
+ alert:"Frontend error tracker: 'Aw, Snap! Out of Memory' × 64 today",
+ ask:"Memory keeps growing the longer users stay in the app. What's leaking and how do you fix it?",
+ metric:{n:"JS heap after N route changes",u:"MB",x0:"start of day",d:[62,70,78,85,93,101,110,118,127,135,144,152,161,170,178,187,196,204,213,221,230,238,247,255],at:0,ok:70},
+ logs:["Chrome DevTools · Memory · heap snapshots after Dashboard ↔ Claims × 37","WARN  Snapshot 1: 62 MB   Snapshot 2: 141 MB   Snapshot 3: 255 MB","WARN  Detached ExposureDashboardComponent × 37 retained by SafeSubscriber (interval)","WARN  Detached HTMLDivElement × 18,420 retained via ExposureDashboardComponent.history","WARN  GET /api/exposure/summary fired 37 times every 5 s (one per destroyed component)","ERROR Tab crashed after 6 h on underwriter workstation (Out of Memory)"],
+ files:[{p:"exposure-dashboard.component.ts",lang:"ts"}], hot:{0:[17,18,22]},
+ diag:{q:"What keeps the memory alive?",c:1,o:[["A Chrome memory bug; ask users to restart the browser","Detached components retained by subscriptions point at the app code."],["Subscriptions to never-ending observables (interval, socket, router events) are never torn down, so destroyed components stay alive and keep polling","Right. 37 detached dashboards, each still firing a request every 5 s."],["The HTTP call in refresh() leaks","HttpClient observables complete after one response. The outer interval is what keeps running."],["Angular keeps old components for change detection","Angular releases destroyed components unless something else holds them, here the subscriptions."]]},
+ checks:[{n:"Every subscription ends on destroy",le:[/\.subscribe\(/,/takeUntilDestroyed\(|takeUntil\(/],h:"Each .subscribe( needs takeUntilDestroyed(this.destroyRef) or takeUntil(this.destroy$) in its pipe, or switch to the async pipe."},{n:"Polling isn't a bare interval",not:[/interval\(\s*\d+\s*\)\.subscribe/],h:"interval() never completes. Pipe it through switchMap and takeUntilDestroyed."},{n:"History doesn't grow forever",must:[/slice\(|splice\(|shift\(|length\s*>/],h:"Cap the history array, for example keep the last 500 snapshots."}],
+ ans:"<p>Comparing heap snapshots shows 37 detached dashboard components retained by interval subscriptions. Observables like <code>interval</code>, websocket streams and <code>router.events</code> never complete, so a subscription without teardown keeps the component alive, still polling after the user leaves.</p><p>I pipe every long-lived stream through <code>takeUntilDestroyed(this.destroyRef)</code> (Angular 16+) or <code>takeUntil(this.destroy$)</code> with <code>ngOnDestroy</code>, prefer the <code>async</code> pipe, replace nested subscribes with <code>switchMap</code>, and cap growing arrays. A lint rule for ignored subscriptions catches it in review.</p>",
+ fu:[["Which observables don't need unsubscribing?","Ones that complete on their own, like HttpClient calls, of(), or take(1). Cancelling them on destroy is still harmless."],["How do you find leaks in DevTools?","Take heap snapshots before and after repeated navigation, compare them, and filter by 'Detached' to see what retains them."]],
+ say:"The Angular 16 migration made takeUntilDestroyed available. Mention whether you adopted it."},
+90: {svc:"parameter-service → rules-engine", env:"prod · Kafka", sev:"SEV-1", key:"PM-5207", rep:"Rules engine alert", opened:"14:40 IST",
+ summary:"Published parameter set never reached the rules engine",
+ body:"<p>Set 8812 was published at 14:05 and the database shows v41, but the rules engine is still serving v40. A Kafka broker was restarting at the time. Reconciliation found nine published sets this week with no matching event.</p>",
+ alert:"rules-engine cache version lags DB for set 8812 (v40 vs v41)",
+ ask:"You save to the database and publish to Kafka, but sometimes the event is lost. How do you fix it?",
+ metric:{n:"Published sets with no event (cumulative)",u:"",x0:"7 days ago",d:[0,0,0,0,1,1,1,2,2,3,3,3,4,4,5,5,6,6,6,7,7,8,8,9],at:4,ok:null},
+ logs:["14:05:11.220 INFO  [http-nio-8080-exec-2] ParameterSetService - set 8812 v41 PUBLISHED","14:05:11.231 WARN  [kafka-producer-network-thread] Expiring 1 record(s) for parameter-set-published-3: 30012 ms since batch creation","14:05:11.232 ERROR [kafka-producer-network-thread] KafkaTemplate - send failed: TimeoutException (broker kafka-2 rolling restart)","14:05:11.240 INFO  [http-nio-8080-exec-2] ParameterSetService - transaction committed","14:40:00.010 WARN  [rules-engine] RuleCache - set 8812 still at v40; v41 event never received","14:40:00.011 ERROR [recon] 9 published sets in DB have no matching event this week"],
+ files:[{p:"ParameterSetService.java",lang:"java"},{p:"OutboxRelay.java",lang:"java"},{p:"OutboxEvent.java",lang:"java",ro:1}], hot:{0:[13,14,15]},
+ diag:{q:"Why was the event lost?",c:1,o:[["Kafka lost the message; raise the replication factor","The broker never acknowledged it. The producer timed out and the app ignored the failure."],["The DB commit and the Kafka send aren't atomic, so either can succeed without the other","Right. The send failed asynchronously while the transaction committed. The reverse can happen too: event sent, then the commit fails."],["Use Kafka transactions with @Transactional","Kafka transactions cover Kafka only; they can't make the PostgreSQL commit and the send atomic together."],["Send after commit with @TransactionalEventListener","Better ordering, but if the app crashes or Kafka is down after commit, the event is still lost."]]},
+ checks:[{f:0,n:"Service doesn't call Kafka directly",not:[/kafkaTemplate/],h:"Remove the send from the business transaction."},{f:0,n:"Event saved in the same transaction",must:[/outboxRepository\.save\s*\(/,/@Transactional/],h:"Inside publishSet, save OutboxEvent.of(topic, key, event) through outboxRepository."},{f:1,n:"Relay publishes pending rows",must:[/kafkaTemplate\.send\s*\(/,/lockPending|sentAt|sent_at|SentAtIsNull/],h:"Load pending rows with outboxRepository.lockPending(100) and send each to Kafka."},{f:1,n:"Marked sent only after the broker acks",must:[/markSent\s*\(|setSentAt|delete/,/\.join\(\)|\.get\(\)|whenComplete|thenAccept/],h:"Wait for the send result (.join()) before calling markSent()."},{f:1,n:"Relay runs on its own schedule",must:[/@Scheduled|Debezium/],h:"Annotate relay() with @Scheduled(fixedDelay = 500), or use Debezium CDC instead."}],
+ ans:"<p>Writing to the database and publishing to Kafka touch two systems, so they can't commit atomically. Here the send timed out during a broker restart while the transaction committed, and the rules engine never heard about v41.</p><p>I use the Transactional Outbox pattern: the service writes the event to an <code>outbox_event</code> table in the same transaction as the business change. A relay (a scheduled poller using <code>FOR UPDATE SKIP LOCKED</code>, or Debezium CDC) publishes pending rows, waits for the broker ack, then marks them sent. That gives at-least-once delivery, so consumers must be idempotent, and the event key keeps per-set ordering.</p>",
+ fu:[["Polling relay or Debezium?","Polling is simple and fine at moderate volume. Debezium reads the WAL with lower latency and no polling load, but you run Kafka Connect."],["How do you clean up the outbox table?","Delete or archive sent rows after N days with a scheduled job, or partition by day and drop old partitions."]],
+ say:"Kafka is on your skills list. Be ready to say which events your services published."},
+91: {svc:"billing-service", env:"prod · Kafka", sev:"SEV-1", key:"BL-3310", rep:"Customer support", opened:"09:02 IST",
+ summary:"Customers billed twice for the same premium adjustment",
+ body:"<p>Invoice INV-55871 has two identical lines for one premium adjustment event. Support found 19 such invoices from last night. Each time, the billing consumer group rebalanced around the same minute while the external ledger was slow.</p>",
+ alert:"Duplicate invoice lines detected: 19 invoices",
+ ask:"A Kafka consumer processes the same message twice. How do you handle it?",
+ metric:{n:"Duplicate invoice lines per hour",u:"",x0:"24 h ago",d:[0,0,0,0,0,14,22,0,0,0,18,0,0,31,0,0,0,12,0,0,26,0,0,19],at:5,ok:0},
+ logs:["20:14:02.118 INFO  [billing-0-C-1] PremiumAdjustedListener - evt 6c1e… MOT-88213 +₹1,240 added to INV-55871","20:19:03.004 WARN  [kafka-coordinator] consumer poll timeout expired (max.poll.interval.ms=300000); leaving group","20:19:03.010 INFO  [kafka-coordinator] revoking previously assigned partitions [premium-adjusted-4]","20:19:03.211 ERROR [billing-0-C-1] CommitFailedException: commit cannot be completed since the group has already rebalanced","20:19:05.880 INFO  [billing-1-C-1] PremiumAdjustedListener - evt 6c1e… MOT-88213 +₹1,240 added to INV-55871","09:02:44.500 ERROR [support] customer billed twice: INV-55871 has 2 lines for event 6c1e…"],
+ files:[{p:"PremiumAdjustedListener.java",lang:"java"}], hot:{0:[9,10,11,12,13]},
+ diag:{q:"Why was the event applied twice?",c:1,o:[["Turn on Kafka exactly-once and it goes away","Kafka exactly-once covers Kafka-to-Kafka flows. It can't undo a DB write made before the offset commit failed."],["The consumer isn't idempotent: a slow ledger call caused a rebalance, the offset wasn't committed, and the event was redelivered and applied again","Right. The same event ID was processed by two consumer instances after the rebalance."],["The producer sent the event twice","The logs show one event ID applied twice by consumers, after a CommitFailedException."],["Raise max.poll.interval.ms to one hour","That hides one cause, but crashes and deploys still redeliver. The consumer must be idempotent anyway."]]},
+ checks:[{n:"Duplicates detected by event ID",must:[/eventId\s*\(\s*\)/,/processed|dedup/i],h:"Record each eventId in a processed_events table with a unique key, and skip ones already seen."},{n:"Dedupe and invoice update share a transaction",must:[/@Transactional/],h:"Annotate the listener method with @Transactional so the dedupe row and invoice line commit together."},{n:"Slow call moved out of the listener",not:[/externalLedger\.post\s*\(/],h:"A 40 s call inside the listener exceeds max.poll.interval.ms and triggers a rebalance. Move it to an outbox or async step."}],
+ ans:"<p>Kafka is at-least-once by default, so every consumer must handle duplicates. Here a 40-second ledger call went past <code>max.poll.interval.ms</code>, the consumer was removed from the group, its offset commit failed, and the event was redelivered to another instance.</p><p>I make the listener idempotent: a <code>processed_events</code> table with a unique key on <code>event_id</code>, inserted first in the same <code>@Transactional</code> method as the invoice update, skipping the event if it already exists. Offsets commit only after success. And I move the slow ledger call out of the poll loop into an outbox, so processing stays well under the poll interval.</p>",
+ fu:[["Why insert first instead of checking exists, then inserting?","Two consumers can both see 'not exists' at once. The unique constraint makes the insert itself the atomic check."],["When do you clean processed_events?","Keep IDs at least as long as the topic's retention plus your replay window, then delete by date."]],
+ say:"Link to your Kafka work: which consumers you owned, and how they handled retries."}
+}
+};
+</script>
+
+<script>
+{
+const D = window.DRILL, SIMS = D.sims, IDS = Object.keys(SIMS).map(Number);
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const raw = k => { const el = document.querySelector('script[data-k="' + k + '"]'); return el ? el.textContent.replace(/^\n/, "").replace(/\s+$/, "") + "\n" : ""; };
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const topicOf = id => D.topics.find(t => id >= t[2] && id <= t[3]);
+
+let st = { s: {}, d: {} };
+try { st = JSON.parse(localStorage.getItem("drills.v1")) || st; st.s = st.s || {}; st.d = st.d || {}; } catch (e) {}
+const save = () => { try { localStorage.setItem("drills.v1", JSON.stringify(st)); } catch (e) {} };
+
+let cur = null, step = "incident", fileIx = 0, showSol = false, filter = "all", chartRO = null;
+const STEPS = [["incident","Incident"],["investigate","Investigate"],["diagnose","Diagnose"],["fix","Fix"],["debrief","Debrief"]];
+
+/* ---------- syntax highlighting ---------- */
+const KW = new Set("abstract boolean break case catch class const constructor continue default do else enum export extends final finally for if implements import instanceof interface new null of package private protected public readonly return static super switch this throw throws true false try typeof var void while let long int double float char byte short async await".split(" "));
+const SQL = new Set("SELECT FROM WHERE AND OR NOT ORDER BY LIMIT INSERT INTO VALUES ON CONFLICT DO UPDATE SET CREATE TABLE INDEX CONCURRENTLY IF EXISTS UNIQUE PRIMARY KEY DEFAULT CONSTRAINT ANALYZE DELETE USING GROUP HAVING NULL TRUE FALSE DESC ASC IS DISTINCT JOIN LEFT NOTHING EXCLUDED BIGSERIAL VARCHAR NUMERIC TIMESTAMPTZ INCLUDE AS".split(" "));
+function hl(line, lang) {
+  if (lang === "yaml") {
+    const m = line.match(/^(\s*)([\w.\-]+)(:)(.*)$/);
+    if (m) return esc(m[1]) + '<span class="k">' + esc(m[2]) + "</span>:" + '<span class="s">' + esc(m[4]) + "</span>";
+    return esc(line);
+  }
+  const re = lang === "sql"
+    ? /(--.*$)|('(?:[^']|'')*')|(\$\d+|:\w+)|(\b\d[\d.]*\b)|([A-Za-z_]\w*)/g
+    : /(\/\/.*$|\/\*.*?\*\/)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`)|(@\w+)|(\b\d[\d_.]*\b)|([A-Za-z_$][\w$]*)/g;
+  let out = "", last = 0, m;
+  while ((m = re.exec(line))) {
+    out += esc(line.slice(last, m.index));
+    const t = m[0]; let c = "";
+    if (m[1]) c = "c"; else if (m[2]) c = "s"; else if (m[3]) c = "a"; else if (m[4]) c = "n";
+    else if (lang === "sql" ? SQL.has(t.toUpperCase()) : KW.has(t)) c = "k";
+    else if (lang !== "sql" && /^[A-Z][a-z]/.test(t)) c = "t";
+    out += c ? '<span class="' + c + '">' + esc(t) + "</span>" : esc(t);
+    last = re.lastIndex;
+  }
+  return out + esc(line.slice(last));
+}
+function lines(code, lang, hot) {
+  return code.replace(/\n$/, "").split("\n").map((l, i) =>
+    '<div class="l' + (hot && hot.includes(i + 1) ? " hot" : "") + '" data-n="' + (i + 1) + '">' + (hl(l, lang) || " ") + "</div>").join("")
+    + (code.endsWith("\n") ? '<div class="l" data-n="' + (code.split("\n").length) + '"> </div>' : "");
+}
+
+/* ---------- rail ---------- */
+const statusOf = id => SIMS[id] ? (st.s[id] || 0) : -1;
+function renderChips() {
+  const all = [["all","All"], ["sim","Simulations"]].concat(D.topics.map(t => [t[0], t[1]]));
+  $("#chips").innerHTML = all.map(([k, n]) => '<button class="chip" data-f="' + k + '" aria-pressed="' + (filter === k) + '">' + n + "</button>").join("");
+}
+function renderList() {
+  const q = $("#q").value.trim().toLowerCase();
+  let html = "";
+  D.topics.forEach(t => {
+    if (filter !== "all" && filter !== "sim" && filter !== t[0]) return;
+    let rows = "";
+    for (let id = t[2]; id <= t[3]; id++) {
+      const title = D.titles[id - 1];
+      if (filter === "sim" && !SIMS[id]) continue;
+      if (q && !(title.toLowerCase().includes(q) || ("q" + id) === q || String(id) === q)) continue;
+      const s = statusOf(id);
+      rows += '<button class="qi' + (s < 0 ? " off" : "") + '" data-id="' + id + '" aria-current="' + (cur === id) + '"><span class="no">Q' + id + "</span><span>" + esc(title) + '</span><span class="dot' + (s >= 0 ? " s" + s : "") + '" aria-label="' + (s < 0 ? "No simulation yet" : ["Open", "Diagnosed", "Resolved"][s]) + '"></span></button>';
+    }
+    if (rows) html += '<div class="grp">' + t[1] + "</div>" + rows;
+  });
+  $("#list").innerHTML = html || '<p class="grp">No questions match.</p>';
+}
+function renderProgress() {
+  const done = IDS.filter(id => st.s[id] === 2).length;
+  $("#progt").textContent = done + " of " + IDS.length + " resolved";
+  $("#progb").style.width = (100 * done / IDS.length) + "%";
+}
+
+/* ---------- chart ---------- */
+function series(m, resolved) {
+  const d = m.d.slice();
+  if (!resolved) return d;
+  const n = d.length, from = n - 6, a = d[from - 1], b = m.ok == null ? a : m.ok;
+  for (let i = from; i < n; i++) d[i] = Math.round((a + (b - a) * Math.min(1, (i - from + 1) / 2)) * 10) / 10;
+  return d;
+}
+const fmt = v => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 1 });
+function drawChart(svg, m, resolved) {
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  const d = series(m, resolved), L = 52, R = 16, T = 18, B = 28;
+  const max = Math.max(...d, m.ok || 0) * 1.12 || 1;
+  const x = i => L + (W - L - R) * i / (d.length - 1), y = v => T + (H - T - B) * (1 - v / max);
+  const col = resolved ? "var(--green)" : "var(--red)";
+  const ticks = [0, max / 2, max].map(v => { const p = Math.pow(10, Math.floor(Math.log10(Math.max(v, 1)))); return Math.round(v / p) * p; });
+  let s = ticks.map(v => '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="var(--line)"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + fmt(v) + "</text>").join("");
+  const pts = d.map((v, i) => x(i) + "," + y(v)).join(" ");
+  s += '<polygon points="' + L + "," + y(0) + " " + pts + " " + x(d.length - 1) + "," + y(0) + '" fill="' + col + '" opacity=".12"/>';
+  s += '<polyline points="' + pts + '" fill="none" stroke="' + col + '" stroke-width="2.5" stroke-linejoin="round"/>';
+  const ax = x(m.at);
+  s += '<line x1="' + ax + '" x2="' + ax + '" y1="' + T + '" y2="' + y(0) + '" stroke="var(--red)" stroke-dasharray="4 4"/><text x="' + (ax + 6) + '" y="' + (T + 10) + '">incident</text>';
+  if (resolved) { const fx = x(d.length - 6); s += '<line x1="' + fx + '" x2="' + fx + '" y1="' + T + '" y2="' + y(0) + '" stroke="var(--green)" stroke-dasharray="4 4"/><text x="' + (fx - 6) + '" y="' + (T + 10) + '" text-anchor="end">fix deployed</text>'; }
+  s += '<text x="' + L + '" y="' + (H - 6) + '">' + esc(m.x0) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end">now</text>';
+  s += '<circle cx="' + x(d.length - 1) + '" cy="' + y(d[d.length - 1]) + '" r="4.5" fill="' + col + '"/>';
+  svg.innerHTML = s;
+}
+
+/* ---------- views ---------- */
+function header(id, s) {
+  const stv = st.s[id] || 0;
+  const stl = ['<span class="pill st-open">Open</span>', '<span class="pill st-diag">Diagnosed</span>', '<span class="pill st-res">Resolved</span>'][stv];
+  return '<div class="meta"><span class="pill sev">' + s.sev + "</span>" + stl + '<span class="mono">' + s.key + "</span><span>·</span><span>" + esc(s.svc) + "</span><span>·</span><span>" + esc(s.env) + "</span></div>"
+    + "<h1>" + esc(s.summary) + "</h1>"
+    + '<p class="ask">Interview question Q' + id + ": " + esc(s.ask) + "</p>"
+    + '<div class="steps" role="tablist">' + STEPS.map(([k, n]) => {
+      const done = (k === "diagnose" && stv >= 1) || (k === "fix" && stv >= 2);
+      return '<button role="tab" data-step="' + k + '" aria-selected="' + (step === k) + '">' + n + (done ? ' <span class="ok">✓</span>' : "") + "</button>";
+    }).join("") + "</div>";
+}
+function nextBtn(label, to) { return '<div class="next"><button class="btn pri" data-step="' + to + '">' + label + "</button></div>"; }
+
+function vIncident(id, s) {
+  const m = s.metric, last = series(m, st.s[id] === 2).slice(-1)[0];
+  return '<div class="g2"><div class="stack">'
+    + '<div class="card"><div class="hd"><span class="mono">' + s.key + '</span><span style="color:var(--mute);font-weight:400">Incident ticket</span></div><div class="bd prose">' + s.body + "</div></div>"
+    + (st.s[id] === 2 ? '<div class="alert okay"><span><b>Resolved.</b> Your fix passed every check and the metric is back to normal.</span></div>' : '<div class="alert"><span><b>Firing:</b> ' + esc(s.alert) + "</span></div>")
+    + '</div><div class="card"><div class="hd">Details</div><div class="bd"><dl class="fields"><dt>Severity</dt><dd>' + s.sev + "</dd><dt>Service</dt><dd>" + esc(s.svc) + "</dd><dt>Environment</dt><dd>" + esc(s.env) + "</dd><dt>Reported by</dt><dd>" + esc(s.rep) + "</dd><dt>Opened</dt><dd>" + esc(s.opened) + "</dd><dt>" + esc(m.n) + '</dt><dd><span class="big" style="color:' + (st.s[id] === 2 ? "var(--green)" : "var(--red)") + '">' + fmt(last) + '</span> <span style="color:var(--mute)">' + esc(m.u) + "</span></dd></dl></div></div></div>"
+    + nextBtn("Start investigating", "investigate");
+}
+function logClass(l) { return /\bERROR\b/.test(l) ? "E" : /\bWARN\b/.test(l) ? "W" : /\bDEBUG\b/.test(l) ? "D" : ""; }
+function vInvestigate(id, s) {
+  const f = s.files[fileIx] || s.files[0];
+  return '<div class="g2e"><div class="card"><div class="hd">' + esc(s.metric.n) + (s.metric.u ? ' <span style="color:var(--mute);font-weight:400">(' + esc(s.metric.u) + ")</span>" : "") + '</div><div class="bd"><div class="fig"><svg id="chart" role="img" aria-label="' + esc(s.metric.n) + ' over time"></svg></div></div></div>'
+    + '<div class="card"><div class="hd">Logs</div><div class="term">' + s.logs.map((l, i) => '<div class="' + logClass(l) + '" style="animation-delay:' + (reduce ? 0 : i * 90) + 'ms">' + esc(l) + "</div>").join("") + "</div></div></div>"
+    + '<div class="card" style="margin-top:16px"><div class="tabs" role="tablist">' + s.files.map((x, i) => '<button role="tab" data-file="' + i + '" aria-selected="' + (i === fileIx) + '">' + esc(x.p) + (x.ro ? '<span class="ro">read-only</span>' : "") + "</button>").join("") + "</div>"
+    + '<pre class="code">' + lines(raw(id + ".f" + s.files.indexOf(f)), f.lang, (s.hot || {})[s.files.indexOf(f)]) + "</pre></div>"
+    + '<p class="sample">Highlighted lines are where the trail leads. Read them before you diagnose.</p>'
+    + nextBtn("Diagnose the cause", "diagnose");
+}
+function vDiagnose(id, s) {
+  const pick = st.d[id + ".pick"];
+  return '<div class="card"><div class="hd">' + esc(s.diag.q) + '</div><div class="bd"><div class="opts">' + s.diag.o.map((o, i) => {
+    const cls = pick == null ? "" : i === s.diag.c ? " right" : i === pick ? " wrong" : "";
+    const why = pick != null && (i === pick || i === s.diag.c) ? '<span class="why">' + esc(o[1]) + "</span>" : "";
+    return '<button class="opt' + cls + '" data-opt="' + i + '"><span class="lt">' + "ABCD"[i] + "</span><span>" + esc(o[0]) + "</span>" + why + "</button>";
+  }).join("") + "</div></div></div>"
+    + (pick === s.diag.c ? nextBtn("Write the fix", "fix") : pick != null ? '<p class="sample">Not quite. Pick again, or look back at the logs.</p>' : "");
+}
+function editable(s) { return s.files.map((f, i) => i).filter(i => !s.files[i].ro); }
+function draft(id, i) { const k = id + ".f" + i; return st.d[k] != null ? st.d[k] : raw(k); }
+function vFix(id, s) {
+  const ed = editable(s); if (!ed.includes(fileIx) && !s.files[fileIx].ro) fileIx = ed[0];
+  const f = s.files[fileIx], sol = raw(id + ".s" + fileIx);
+  return '<div class="card"><div class="tabs" role="tablist">' + s.files.map((x, i) => '<button role="tab" data-file="' + i + '" aria-selected="' + (i === fileIx) + '">' + esc(x.p) + (x.ro ? '<span class="ro">read-only</span>' : "") + "</button>").join("") + "</div>"
+    + (f.ro ? '<pre class="code">' + lines(raw(id + ".f" + fileIx), f.lang) + "</pre>"
+      : '<div class="ed"><pre class="hl" aria-hidden="true"></pre><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit ' + esc(f.p) + '"></textarea></div>')
+    + '<div class="tb"><button class="btn go" id="run">Run checks</button><button class="btn" id="hint">Hint</button><button class="btn" id="sol">' + (showSol ? "Hide solution" : "Show solution") + '</button><button class="btn" id="reset">Reset file</button><span class="note">Tab inserts spaces · Esc then Tab leaves the editor</span></div>'
+    + '<div class="out" id="out" aria-live="polite"><div style="color:#8b98a5">$ mvn test  ·  press Run checks to build and verify your fix</div></div></div>'
+    + (showSol && sol ? '<div class="card" style="margin-top:16px"><div class="hd">Reference solution · ' + esc(f.p) + '<button class="btn" id="usesol" style="margin-left:auto;min-height:36px">Copy into editor</button></div><pre class="code">' + lines(sol, f.lang) + "</pre></div>" : "")
+    + (st.s[id] === 2 ? nextBtn("Read the debrief", "debrief") : "");
+}
+function vDebrief(id, s) {
+  const ix = IDS.indexOf(id), nx = IDS[(ix + 1) % IDS.length];
+  return '<div class="g2"><div class="card"><div class="hd">How to answer it in the interview</div><div class="bd prose">' + s.ans + "</div></div>"
+    + '<div class="stack"><div class="card"><div class="hd">Likely follow-ups</div><div class="bd">' + s.fu.map(q => "<details><summary>" + esc(q[0]) + "</summary><p>" + esc(q[1]) + "</p></details>").join("") + "</div></div>"
+    + '<div class="alert okay"><span><b>Tie it to your resume.</b> ' + esc(s.say) + "</span></div></div></div>"
+    + '<div class="next"><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="' + D.doc + '">Open the Q&amp;A doc</a><button class="btn pri" data-go="' + nx + '">Next incident: Q' + nx + "</button></div>";
+}
+function vQueued(id) {
+  const t = topicOf(id);
+  return '<div class="empty"><div class="meta"><span class="pill st-open" style="background:var(--panel);color:var(--mute)">Queued</span><span>' + t[1] + "</span></div><h1>Q" + id + ". " + esc(D.titles[id - 1]) + '</h1><p class="ask">This question\'s simulation comes in the next batch. Its full model answer is in your Q&amp;A doc.</p><div class="next" style="justify-content:flex-start"><a class="btn" style="display:inline-flex;align-items:center;text-decoration:none" href="' + D.doc + '">Open the Q&amp;A doc</a><button class="btn pri" data-go="' + (IDS.find(x => topicOf(x) === t) || IDS[0]) + '">Try a ' + t[1] + " simulation</button></div></div>";
+}
+
+function render() {
+  const main = $("#main");
+  if (chartRO) { chartRO.disconnect(); chartRO = null; }
+  if (!SIMS[cur]) { main.innerHTML = '<div class="wrap">' + vQueued(cur) + "</div>"; renderList(); return; }
+  const s = SIMS[cur];
+  const body = { incident: vIncident, investigate: vInvestigate, diagnose: vDiagnose, fix: vFix, debrief: vDebrief }[step](cur, s);
+  main.innerHTML = '<div class="wrap">' + header(cur, s) + body + "</div>";
+  const svg = $("#chart");
+  if (svg) { chartRO = new ResizeObserver(() => drawChart(svg, s.metric, st.s[cur] === 2)); chartRO.observe(svg); }
+  if (step === "fix" && $("#ta")) mountEditor(s);
+  renderList(); renderProgress();
+}
+
+/* ---------- editor ---------- */
+function mountEditor(s) {
+  const ta = $("#ta"), pre = document.querySelector(".ed pre"), f = s.files[fileIx], key = cur + ".f" + fileIx;
+  let escNext = false;
+  ta.value = draft(cur, fileIx);
+  const paint = () => { pre.innerHTML = lines(ta.value, f.lang); };
+  paint();
+  ta.addEventListener("input", () => { st.d[key] = ta.value; save(); paint(); });
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Escape") { escNext = true; return; }
+    if (e.key === "Tab" && !e.shiftKey && !escNext) {
+      e.preventDefault(); ta.setRangeText("    ", ta.selectionStart, ta.selectionEnd, "end");
+      st.d[key] = ta.value; save(); paint();
+    }
+    if (e.key !== "Shift") escNext = false;
+  });
+}
+const count = (src, r) => (src.match(new RegExp(r.source, r.flags.includes("g") ? r.flags : r.flags + "g")) || []).length;
+function check(s, codes) {
+  const joined = codes.join("\n");
+  return s.checks.map(ch => {
+    const src = ch.f != null ? codes[ch.f] : joined;
+    let ok = true;
+    (ch.must || []).forEach(r => { if (!r.test(src)) ok = false; });
+    (ch.not || []).forEach(r => { if (r.test(src)) ok = false; });
+    if (ch.min && count(src, ch.min[0]) < ch.min[1]) ok = false;
+    if (ch.le && count(src, ch.le[0]) > count(src, ch.le[1])) ok = false;
+    return { ch, ok };
+  });
+}
+function runChecks(withHints) {
+  const s = SIMS[cur], id = cur;
+  const codes = s.files.map((f, i) => f.ro ? raw(id + ".f" + i) : draft(id, i));
+  const res = check(s, codes), out = $("#out");
+  const testName = s.files[0].p.replace(/\.\w+$/, "").replace(/[^\w]/g, "") + "IT";
+  const rows = ['<div style="color:#8b98a5">$ mvn -q verify -Dtest=' + esc(testName) + "</div>", '<div style="color:#8b98a5">[INFO] Compiling and running incident checks…</div>'];
+  res.forEach((r, i) => {
+    rows.push('<div class="' + (r.ok ? "p" : "f") + '">' + (r.ok ? "✓ PASS  " : "✗ FAIL  ") + esc(r.ch.n) + "  (" + (40 + i * 37 % 160) + " ms)</div>");
+    if (!r.ok && withHints) rows.push('<div class="h">↳ ' + esc(r.ch.h || "Compare with the incident evidence.") + "</div>");
+  });
+  const pass = res.filter(r => r.ok).length;
+  rows.push(pass === res.length
+    ? '<div class="p">[INFO] BUILD SUCCESS · ' + pass + "/" + res.length + " checks · fix deployed to prod, metric recovering</div>"
+    : '<div class="f">[ERROR] BUILD FAILURE · ' + pass + "/" + res.length + " checks passed" + (withHints ? "" : " · press Hint for clues") + "</div>");
+  out.innerHTML = "";
+  rows.forEach((r, i) => setTimeout(() => { out.insertAdjacentHTML("beforeend", r); }, reduce ? 0 : i * 110));
+  if (pass === res.length) {
+    setTimeout(() => { st.s[id] = 2; save(); if (cur === id && step === "fix") { const ta = $("#ta"); const pos = ta ? ta.selectionStart : 0; const keep = out.innerHTML; render(); $("#out").innerHTML = keep; if ($("#ta")) $("#ta").selectionStart = pos; } }, reduce ? 0 : rows.length * 110 + 200);
+  }
+}
+
+/* ---------- navigation ---------- */
+function go(id, keepStep) {
+  if (!keepStep) { step = SIMS[id] && st.s[id] === 2 ? "debrief" : "incident"; fileIx = 0; showSol = false; }
+  cur = id;
+  if (location.hash !== "#q" + id) history.replaceState(null, "", "#q" + id);
+  closeRail(); render(); window.scrollTo(0, 0);
+}
+function fromHash() { const m = location.hash.match(/^#q(\d{1,3})$/); const id = m ? +m[1] : IDS[0]; return id >= 1 && id <= 110 ? id : IDS[0]; }
+function closeRail() { $("#rail").classList.remove("open"); $("#scrim").classList.remove("on"); $("#menu").setAttribute("aria-expanded", "false"); }
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button,a"); if (!t) return;
+  if (t.dataset.id) return go(+t.dataset.id);
+  if (t.dataset.go) return go(+t.dataset.go);
+  if (t.dataset.f) { filter = t.dataset.f; renderChips(); renderList(); return; }
+  if (t.dataset.step) { step = t.dataset.step; if (step === "fix" || step === "investigate") fileIx = Math.min(fileIx, SIMS[cur].files.length - 1); render(); window.scrollTo(0, 0); return; }
+  if (t.dataset.file != null) { fileIx = +t.dataset.file; render(); return; }
+  if (t.dataset.opt != null) {
+    const i = +t.dataset.opt, s = SIMS[cur]; st.d[cur + ".pick"] = i;
+    if (i === s.diag.c && !st.s[cur]) st.s[cur] = 1;
+    save(); render(); return;
+  }
+  if (t.id === "run") return runChecks(false);
+  if (t.id === "hint") return runChecks(true);
+  if (t.id === "sol") { showSol = !showSol; render(); return; }
+  if (t.id === "usesol") { st.d[cur + ".f" + fileIx] = raw(cur + ".s" + fileIx); save(); render(); return; }
+  if (t.id === "reset") { delete st.d[cur + ".f" + fileIx]; save(); render(); return; }
+  if (t.id === "menu") { const o = !$("#rail").classList.contains("open"); $("#rail").classList.toggle("open", o); $("#scrim").classList.toggle("on", o); t.setAttribute("aria-expanded", String(o)); }
+});
+$("#scrim").addEventListener("click", closeRail);
+$("#q").addEventListener("input", renderList);
+window.addEventListener("hashchange", () => { const id = fromHash(); if (id !== cur) go(id); });
+
+renderChips();
+go(fromHash());
+}
+</script>
+</body>
+</html>
